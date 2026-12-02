@@ -1,0 +1,192 @@
+# Putting Soundmate online
+
+A step-by-step guide, from nothing to a live site with HTTPS, backups and email.
+Plan for about an hour the first time. Most of it is waiting for things to be created.
+
+**What it costs:** a small server (about €4–6/month) and a domain name (about €10/year).
+The software, HTTPS certificates and a small email plan are free.
+
+---
+
+## 0. Before you start
+
+- [ ] **Check Spotify's limits.** New Spotify apps only allow a handful of accounts that you add by
+      hand. Opening it to everyone needs "extended quota" approval from Spotify, which is hard to get
+      for hobby projects. Read the current rules in the
+      [Spotify dashboard](https://developer.spotify.com/dashboard) first. Launching for friends and
+      friends-of-friends works either way.
+- [ ] **Put the code on GitHub** as a public repository:
+      ```bash
+      git init && git add . && git commit -m "Soundmate"
+      ```
+      Then create an empty repository on github.com and follow its "push an existing repository" steps.
+      The `.gitignore` keeps your `.env`, the database and backups out of it.
+- [ ] **An SSH key** on your computer (to log in to the server safely). Check with `ls ~/.ssh/id_ed25519.pub`.
+      If it doesn't exist, create one:
+      ```bash
+      ssh-keygen -t ed25519
+      ```
+
+## 1. Get a server
+
+Any provider with **Ubuntu 24.04** works. Two good options:
+
+| | Cost | |
+|---|---|---|
+| **Hetzner Cloud**, smallest shared server (2 CPU, 4 GB) | ~€4–6/month | Simple, reliable, EU-based. Recommended |
+| **Oracle Cloud Free Tier** (Ampere/ARM server) | €0 | Free forever, but sign-up asks for a card and the setup screens are more complicated |
+
+When creating the server:
+- Image: **Ubuntu 24.04**
+- Add your SSH key: paste the contents of `~/.ssh/id_ed25519.pub`
+- Write down the server's **IP address**
+
+Optional but worth it on Hetzner: turn on **Backups** for the server (about 20% extra). That gives you
+copies outside the server, on top of the nightly database backups.
+
+## 2. Get a domain and point it at the server
+
+Buy a domain at any registrar (Cloudflare, Porkbun, Namecheap, Simply.com…), then in its DNS settings add:
+
+| Type | Name | Value |
+|---|---|---|
+| A | `@` (the domain itself) | your server's IPv4 address |
+| AAAA | `@` | your server's IPv6 address (if it has one) |
+
+Free alternative: a subdomain from [DuckDNS](https://www.duckdns.org) (e.g. `musictwin.duckdns.org`).
+
+Wait until `ping your-domain` shows your server's IP. This usually takes a few minutes, sometimes up to an hour.
+
+## 3. Run the setup script
+
+From your computer, log in to the server:
+
+```bash
+ssh root@YOUR_SERVER_IP
+```
+
+Then on the server (with your own domain and GitHub URL):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/YOU/music-twin/main/deploy/setup.sh
+```
+
+```bash
+bash setup.sh your-domain.com https://github.com/YOU/music-twin.git
+```
+
+It takes a few minutes. It:
+- updates Ubuntu and turns on automatic security updates
+- turns on a firewall (only SSH, HTTP and HTTPS are open)
+- installs Node.js (official, checksum-checked) and Caddy (web server with automatic HTTPS)
+- creates a separate `musictwin` user that runs the site with as few rights as possible
+- downloads the code, creates the settings file with a random secret, and starts everything
+- sets up the nightly backup (03:30) and the daily summary email (08:00, server time = UTC)
+
+## 4. Fill in the settings
+
+```bash
+nano /etc/musictwin/musictwin.env
+```
+
+Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `CONTACT_EMAIL`. Save with Ctrl+O, Enter, Ctrl+X. Then:
+
+```bash
+musictwin restart
+```
+
+## 5. Spotify dashboard
+
+In your app on [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) → **Settings**:
+- **Redirect URIs:** add `https://your-domain.com/callback` (you can keep the `127.0.0.1` one for local testing)
+- **User Management:** add the Spotify accounts (name + email) that are allowed to log in while the app is in development mode
+
+## 6. Email (optional, but recommended)
+
+Without it, matches still show up on the site. Emails only go to the server log.
+
+1. Create a free account at an email service, e.g. [Brevo](https://www.brevo.com) or [Resend](https://resend.com).
+   Their free plans have daily limits, which is fine with one summary email per person per day.
+2. **Verify your domain** there. They show 2–3 DNS records (SPF, DKIM, sometimes DMARC); add them at your
+   registrar. This keeps the emails out of spam.
+3. Copy their **SMTP** details into `/etc/musictwin/musictwin.env`:
+   ```
+   SMTP_HOST=...
+   SMTP_PORT=587
+   SMTP_USER=...
+   SMTP_PASS=...
+   MAIL_FROM="Soundmate <hello@your-domain.com>"
+   ```
+4. Run `musictwin restart`, then test with `musictwin digest`.
+
+## 7. Check that everything works
+
+- [ ] `https://your-domain.com` opens with a padlock
+- [ ] `https://your-domain.com/healthz` says `ok`
+- [ ] Log in with Spotify, confirm your profile, fill in both profiles
+- [ ] `musictwin status` shows the site running and both timers scheduled
+- [ ] `musictwin backup` writes a backup
+- [ ] The "Test with fake users" button is **not** on the start page (`DEV_FAKE_LOGIN=0`)
+
+## 8. Before you invite people
+
+- [ ] Read the privacy page on the live site and adjust it if needed (in `src/views.js`). Is the contact email right?
+- [ ] In the EU you may need a short "who runs this" notice (name + contact). Check your country's rules.
+- [ ] Ask 2–3 friends to sign up and check that matching, "I'd like to connect" and blocking work for them.
+
+---
+
+## Day-to-day
+
+Log in with `ssh root@YOUR_SERVER_IP`, then:
+
+| Command | What it does |
+|---|---|
+| `musictwin status` | Is the site running? When do backups and emails run next? |
+| `musictwin logs` | Live log (Ctrl+C to stop). Reports also show up here. |
+| `musictwin reports` | Open reports from users, grouped per account |
+| `musictwin ban <username> "reason"` | Delete an account and stop that Spotify username from coming back |
+| `musictwin reports --dismiss <username>` | Mark reports as handled without banning |
+| `musictwin backup` | Backup right now |
+| `musictwin update` | Install the newest version from GitHub (makes a backup first) |
+| `musictwin restart` | Restart after changing settings |
+
+Check `musictwin reports` regularly, e.g. once a week, more often right after launch.
+
+### Updating the site
+
+Change the code on your computer, test it locally (`npm test`, `npm run dev`), push to GitHub, then on the server:
+
+```bash
+musictwin update
+```
+
+### Backups
+
+- Every night a copy of the database goes to `/var/lib/musictwin/backups/`; the last 14 days are kept.
+- **Keep copies off the server too.** Turn on the provider's server backups (step 1), and/or copy them to
+  your computer now and then:
+  ```bash
+  scp -r root@YOUR_SERVER_IP:/var/lib/musictwin/backups ./musictwin-backups
+  ```
+
+**Restoring a backup:**
+
+```bash
+systemctl stop musictwin
+ls /var/lib/musictwin/backups/
+cp /var/lib/musictwin/backups/musictwin-YYYY-MM-DDTHH-MM-SS.db /var/lib/musictwin/musictwin.db
+rm -f /var/lib/musictwin/musictwin.db-wal /var/lib/musictwin/musictwin.db-shm
+chown musictwin:musictwin /var/lib/musictwin/musictwin.db
+systemctl start musictwin
+```
+
+### If something is wrong
+
+| Problem | Try |
+|---|---|
+| Site doesn't load | `musictwin status`, then `musictwin logs` |
+| No padlock / HTTPS error | Does the domain point to the server (`ping your-domain.com`)? Then `journalctl -u caddy -n 50` |
+| Spotify says "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://your-domain.com/callback` |
+| Someone can't log in with Spotify | In development mode they must be added under User Management |
+| No emails arrive | `musictwin digest` and look for errors. Check the SMTP settings and the domain verification |

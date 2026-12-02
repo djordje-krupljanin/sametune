@@ -1,0 +1,29 @@
+[Unit]
+Description=Soundmate website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=musictwin
+Group=musictwin
+WorkingDirectory=/opt/musictwin/app
+EnvironmentFile=/etc/musictwin/musictwin.env
+ExecStart=/usr/local/bin/node --no-warnings=ExperimentalWarning src/server.js
+Restart=always
+RestartSec=5
+
+# Hardening: the app can only write to its data folder
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/musictwin
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

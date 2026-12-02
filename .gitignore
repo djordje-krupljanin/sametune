@@ -1,0 +1,8 @@
+node_modules/
+data/
+.env
+.DS_Store
+.tools/
+backups/
+# Local editor/assistant settings (contain paths of this computer)
+.claude/

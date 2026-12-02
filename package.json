@@ -1,0 +1,26 @@
+{
+  "name": "soundmate",
+  "version": "0.1.0",
+  "description": "Find your music twin: people who listen like you, matched by their Spotify top artists and a few personal details.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning src/server.js",
+    "dev": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning --watch src/server.js",
+    "seed": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/seed.js",
+    "digest": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/send-digest.js",
+    "backup": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/backup.js",
+    "reports": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/reports.js",
+    "ban": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/ban.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "cookie-session": "^2.1.0",
+    "express": "^5.1.0",
+    "nodemailer": "^7.0.0"
+  }
+}

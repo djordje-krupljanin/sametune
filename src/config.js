@@ -1,0 +1,38 @@
+const env = process.env;
+const isProd = env.NODE_ENV === 'production';
+const port = Number(env.PORT || 3000);
+
+export const config = {
+  isProd,
+  port,
+  // Only listen on this machine; Caddy in front handles the outside world and HTTPS
+  host: env.HOST || '127.0.0.1',
+  contactEmail: env.CONTACT_EMAIL || '',
+  backupDir: env.BACKUP_DIR || 'backups',
+  backupKeepDays: Number(env.BACKUP_KEEP_DAYS ?? 14),
+  baseUrl: (env.BASE_URL || `http://127.0.0.1:${port}`).replace(/\/$/, ''),
+  spotifyClientId: env.SPOTIFY_CLIENT_ID || '',
+  spotifyClientSecret: env.SPOTIFY_CLIENT_SECRET || '',
+  sessionSecret: env.SESSION_SECRET || '',
+  threshold: Number(env.MATCH_THRESHOLD ?? 60),
+  candidateLimit: Number(env.CANDIDATE_LIMIT ?? 2000),
+  reveal: env.REVEAL_MODE === 'instant' ? 'instant' : 'mutual',
+  minAge: Number(env.MIN_AGE ?? 16),
+  devFakeLogin: env.DEV_FAKE_LOGIN === '1' && !isProd,
+  smtp: {
+    host: env.SMTP_HOST || '',
+    port: Number(env.SMTP_PORT || 587),
+    user: env.SMTP_USER || '',
+    pass: env.SMTP_PASS || '',
+    from: env.MAIL_FROM || env.SMTP_USER || '',
+  },
+};
+
+config.spotifyConfigured = Boolean(config.spotifyClientId && config.spotifyClientSecret);
+
+if (isProd && (!config.sessionSecret || config.sessionSecret === 'change-me')) {
+  throw new Error('Set SESSION_SECRET to a long random string before running in production.');
+}
+if (!config.sessionSecret || config.sessionSecret === 'change-me') {
+  config.sessionSecret = 'dev-only-insecure-secret';
+}

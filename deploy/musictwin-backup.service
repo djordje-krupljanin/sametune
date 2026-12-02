@@ -1,0 +1,15 @@
+[Unit]
+Description=Soundmate nightly database backup
+
+[Service]
+Type=oneshot
+User=musictwin
+Group=musictwin
+WorkingDirectory=/opt/musictwin/app
+EnvironmentFile=/etc/musictwin/musictwin.env
+ExecStart=/usr/local/bin/node --no-warnings=ExperimentalWarning scripts/backup.js
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/musictwin

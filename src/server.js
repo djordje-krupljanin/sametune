@@ -1,0 +1,411 @@
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cookieSession from 'cookie-session';
+
+import { config } from './config.js';
+import { db } from './db.js';
+import * as spotify from './spotify.js';
+import * as users from './users.js';
+import * as views from './views.js';
+import { queueMatching, isQueued } from './matching.js';
+import { blockFromMatch, isBanned, REPORT_REASONS } from './safety.js';
+import { rateLimit } from './ratelimit.js';
+import { notifyMutual } from './notify.js';
+import { COUNTRY_NAME, LISTEN_TIMES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey } from './data.js';
+import { createFakeUser, searchFakeArtists } from './dev.js';
+
+const app = express();
+app.set('trust proxy', 1); // Caddy runs in front of the app
+app.disable('x-powered-by');
+
+// Security headers
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy':
+      "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
+      "form-action 'self' https://accounts.spotify.com; frame-ancestors 'none'; base-uri 'self'",
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  next();
+});
+
+// For uptime monitors: is the app running and can it read the database?
+app.get('/healthz', (req, res) => {
+  db.prepare('SELECT 1').get();
+  res.type('text').send('ok');
+});
+
+// Rate limits per IP address: a general one, and stricter ones for expensive actions
+app.use(rateLimit({ windowMs: 5 * 60_000, max: 600 }));
+// Each route gets its own counter, so e.g. logging in a few times doesn't block saving a profile
+const strictLimit = () => rateLimit({ windowMs: 60_000, max: 20 });
+const searchLimit = rateLimit({ windowMs: 60_000, max: 60 });
+app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+app.use(cookieSession({
+  name: 'mt_session',
+  keys: [config.sessionSecret],
+  maxAge: 30 * 24 * 60 * 60 * 1000,
+  sameSite: 'lax',
+  httpOnly: true,
+  secure: config.isProd,
+}));
+
+const stmt = {
+  myMatches: db.prepare(`
+    SELECT * FROM matches
+    WHERE (user_a = :me AND a_state <> -1) OR (user_b = :me AND b_state <> -1)`),
+  unseen: db.prepare(`
+    SELECT COUNT(*) AS n FROM matches
+    WHERE (user_a = :me AND a_seen = 0 AND a_state <> -1) OR (user_b = :me AND b_seen = 0 AND b_state <> -1)`),
+  markSeen: db.prepare(`
+    UPDATE matches SET
+      a_seen = CASE WHEN user_a = :me THEN 1 ELSE a_seen END,
+      b_seen = CASE WHEN user_b = :me THEN 1 ELSE b_seen END
+    WHERE user_a = :me OR user_b = :me`),
+  match: db.prepare('SELECT * FROM matches WHERE id = ?'),
+  setA: db.prepare('UPDATE matches SET a_state = ? WHERE id = ?'),
+  setB: db.prepare('UPDATE matches SET b_state = ? WHERE id = ?'),
+  devUsers: db.prepare(`
+    SELECT u.id, u.spotify_id, u.city,
+      (SELECT COUNT(*) FROM matches m WHERE m.user_a = u.id OR m.user_b = u.id) AS match_count
+    FROM users u ORDER BY u.id DESC LIMIT 200`),
+};
+
+// Load the logged-in user on every request
+app.use((req, res, next) => {
+  const uid = req.session?.uid;
+  req.user = uid ? users.getUser(uid) : null;
+  if (uid && !req.user) req.session = null; // account was deleted
+  next();
+});
+
+function render(req, res, title, body, status = 200) {
+  const unseen = req.user ? stmt.unseen.get({ me: req.user.id }).n : 0;
+  res.status(status).type('html').send(views.layout({ title, user: req.user?.confirmed ? req.user : null, unseen, body }));
+}
+
+const requireUser = (req, res, next) => (req.user ? next() : res.redirect('/'));
+const requireConfirmed = (req, res, next) => (req.user?.confirmed ? next() : res.redirect(req.user ? '/confirm' : '/'));
+
+function nextStep(user) {
+  if (!user.confirmed) return '/confirm';
+  if (!user.complete) return '/profile';
+  return '/matches';
+}
+
+// ---------- Pages ----------
+
+app.get('/', (req, res) => {
+  if (req.user) return res.redirect(nextStep(req.user));
+  render(req, res, null, views.home({ devLogin: config.devFakeLogin }));
+});
+
+app.get('/privacy', (req, res) => render(req, res, 'Privacy', views.privacy()));
+
+// ---------- Spotify login ----------
+
+app.get('/login', strictLimit(), (req, res) => {
+  if (!config.spotifyConfigured) return res.redirect('/');
+  const state = crypto.randomBytes(16).toString('hex');
+  req.session.oauthState = state;
+  res.redirect(spotify.authorizeUrl(state, { showDialog: req.query.switch === '1' }));
+});
+
+app.get('/callback', strictLimit(), async (req, res, next) => {
+  try {
+    const { code, state, error } = req.query;
+    const expected = req.session.oauthState;
+    req.session.oauthState = undefined;
+    if (error) return render(req, res, 'Login cancelled', views.message('Login cancelled', 'Spotify login was cancelled, so nothing was saved.'));
+    if (!code || !state || state !== expected) {
+      return render(req, res, 'Login failed', views.message('Login failed', 'That login link expired or was invalid. Please try again.'), 400);
+    }
+    const token = await spotify.exchangeCode(String(code));
+    const profile = await spotify.getMe(token.access_token);
+    if (isBanned(profile.spotify_id)) {
+      return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use Soundmate.'), 403);
+    }
+    const top = await spotify.getTopArtists(token.access_token);
+    const user = users.upsertSpotifyUser(profile, top);
+    req.session.uid = user.id;
+    if (user.complete) queueMatching(user.id); // top artists may have changed
+    res.redirect(nextStep(user));
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/confirm', requireUser, (req, res) => {
+  if (req.user.confirmed) return res.redirect(nextStep(req.user));
+  render(req, res, 'Is this you?', views.confirm(req.user));
+});
+
+app.post('/confirm', requireUser, (req, res) => {
+  if (req.body.answer === 'yes') {
+    users.confirmUser(req.user.id);
+    return res.redirect('/profile');
+  }
+  // Not their account: forget the unconfirmed profile and let them pick another Spotify login
+  if (!req.user.confirmed) users.deleteUser(req.user.id);
+  req.session = null;
+  res.redirect(config.devFakeLogin && !config.spotifyConfigured ? '/dev/login' : '/login?switch=1');
+});
+
+app.post('/logout', (req, res) => {
+  req.session = null;
+  res.redirect('/');
+});
+
+// ---------- Profile / criteria ----------
+
+const ZODIAC_KEYS = new Set(ZODIAC.map(([k]) => k));
+const LISTEN_KEYS = new Set(LISTEN_TIMES.map(([k]) => k));
+const ARTIST_ID = /^[A-Za-z0-9-]{1,40}$/;
+
+function readProfileForm(body, user) {
+  const year = new Date().getFullYear();
+  const errors = [];
+  const values = {
+    city: String(body.city || '').trim().replace(/\s+/g, ' ').slice(0, 80),
+    country: String(body.country || ''),
+    birth_year: Number.parseInt(body.birth_year, 10),
+    zodiac: String(body.zodiac || ''),
+    listen_time: String(body.listen_time || ''),
+    since_year: Number.parseInt(body.since_year, 10),
+    fav_artist: String(body.fav_artist || ''),
+    fav_artist_name: String(body.fav_artist_name || '').trim().slice(0, 100),
+    email: String(body.email || '').trim().slice(0, 200),
+    notify_email: body.notify_email === 'on',
+  };
+
+  if (!values.city || !cityKey(values.city)) errors.push('Please enter the closest big city to where you live.');
+  if (!COUNTRY_NAME[values.country]) errors.push('Please choose the country you live in.');
+  // Spotify account country: from Spotify when it tells us, otherwise from the form
+  values.spotify_country = user.spotify_country_verified ? user.spotify_country : String(body.spotify_country || '');
+  if (!COUNTRY_NAME[values.spotify_country]) errors.push('Please choose the country of your Spotify account.');
+  if (!(values.birth_year >= year - 100 && values.birth_year <= year - config.minAge)) {
+    errors.push(`You need to be at least ${config.minAge} to use Soundmate.`);
+  }
+  if (!ZODIAC_KEYS.has(values.zodiac)) errors.push('Please choose your star sign.');
+  if (!LISTEN_KEYS.has(values.listen_time)) errors.push('Please choose when you usually listen.');
+  if (!(values.since_year >= SPOTIFY_LAUNCH_YEAR && values.since_year <= year)) errors.push('Please choose since when you use Spotify.');
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.push('That email address doesn\'t look right.');
+  if (values.notify_email && !values.email) errors.push('Add an email address to get email notifications.');
+  values.agree = body.agree === 'on';
+  if (!user.terms_accepted_at && !values.agree) {
+    errors.push(`Please confirm that you're at least ${config.minAge} and have read the privacy page.`);
+  }
+
+  // Favourite artist: one of their own top artists, or one picked via search
+  const fav = readArtist(user, values.fav_artist, values.fav_artist_name);
+  if (!fav) errors.push('Please choose your favourite artist.');
+
+  // "Someone I describe": the twin profile (star sign and "since" may be "any")
+  const optInt = (x) => (x === undefined || x === '' ? null : Number.parseInt(x, 10));
+  Object.assign(values, {
+    twin_country: String(body.twin_country || ''),
+    twin_age_min: optInt(body.twin_age_min),
+    twin_age_max: optInt(body.twin_age_max),
+    twin_zodiac: String(body.twin_zodiac || ''),
+    twin_listen_time: String(body.twin_listen_time || ''),
+    twin_since_year: optInt(body.twin_since_year),
+    twin_artist: String(body.twin_artist || ''),
+    twin_artist_name: String(body.twin_artist_name || '').trim().slice(0, 100),
+  });
+  const twin = {
+    country: COUNTRY_NAME[values.twin_country] ? values.twin_country : null,
+    age_min: values.twin_age_min,
+    age_max: values.twin_age_max,
+    zodiac: ZODIAC_KEYS.has(values.twin_zodiac) ? values.twin_zodiac : null,
+    listen_time: LISTEN_KEYS.has(values.twin_listen_time) ? values.twin_listen_time : null,
+    since_year: values.twin_since_year,
+    artist: readArtist(user, values.twin_artist, values.twin_artist_name),
+  };
+  const validAge = (a) => a >= config.minAge && a <= 100;
+  if (!twin.country) errors.push('Your twin: please choose the country of their Spotify account.');
+  if (!validAge(twin.age_min) || !validAge(twin.age_max)) errors.push(`Your twin: please choose an age range between ${config.minAge} and 100.`);
+  else if (twin.age_min > twin.age_max) [twin.age_min, twin.age_max] = [twin.age_max, twin.age_min];
+  if (!twin.listen_time) errors.push('Your twin: please choose when they usually listen.');
+  if (twin.since_year !== null && !(twin.since_year >= SPOTIFY_LAUNCH_YEAR && twin.since_year <= year)) twin.since_year = null;
+  if (!twin.artist) errors.push('Your twin: please choose an artist they love.');
+
+  return {
+    values,
+    errors,
+    profile: { ...values, city_key: cityKey(values.city), email: values.email || null, fav, twin },
+  };
+}
+
+// An artist is either one of the user's own (name looked up) or one picked via search
+function readArtist(user, id, name) {
+  if (!ARTIST_ID.test(id)) return null;
+  const known = users.getArtistName(user.id, id);
+  if (known) return { id, name: known };
+  return name ? { id, name } : null;
+}
+
+app.get('/profile', requireConfirmed, (req, res) => {
+  const u = req.user;
+  const values = { ...u, fav_artist: u.fav_artist_id, twin_artist: u.twin_artist_id };
+  const favName = u.fav_artist_id ? users.getArtistName(u.id, u.fav_artist_id) : null;
+  render(req, res, 'Profile', views.profileForm({ user: u, topArtists: users.getTopArtists(u.id), values, favName }));
+});
+
+app.post('/profile', requireConfirmed, strictLimit(), (req, res) => {
+  const { values, errors, profile } = readProfileForm(req.body, req.user);
+  if (errors.length) {
+    return render(req, res, 'Profile', views.profileForm({ user: req.user, topArtists: users.getTopArtists(req.user.id), values, errors }), 400);
+  }
+  users.saveProfile(req.user.id, profile);
+  users.acceptTerms(req.user.id);
+  queueMatching(req.user.id); // runs right after this response, so saving stays fast
+  res.redirect('/matches');
+});
+
+app.post('/account/delete', requireUser, (req, res) => {
+  users.deleteUser(req.user.id);
+  req.session = null;
+  req.user = null;
+  render(req, res, 'Account deleted', views.message('Account deleted', 'Your profile, artists and matches have been removed.'));
+});
+
+// ---------- Matches ----------
+
+const MATCH_VIEWS = ['both', 'like', 'described'];
+
+app.get('/matches', requireConfirmed, (req, res) => {
+  if (!req.user.complete) return res.redirect('/profile');
+  const me = req.user.id;
+  const T = config.threshold;
+
+  // Filter: both (default) / like (someone like me) / described (someone I describe). Remembered per login.
+  let view = String(req.query.view || '');
+  if (MATCH_VIEWS.includes(view)) req.session.view = view;
+  else view = MATCH_VIEWS.includes(req.session.view) ? req.session.view : 'both';
+
+  const all = stmt.myMatches.all({ me }).map((m) => {
+    const iAmA = m.user_a === me;
+    const like = m.like_score;
+    const desc = iAmA ? m.a_desc_score : m.b_desc_score;
+    return {
+      id: m.id,
+      like,
+      desc,
+      theirDesc: iAmA ? m.b_desc_score : m.a_desc_score,
+      likeReasons: JSON.parse(m.like_reasons),
+      descReasons: JSON.parse(iAmA ? m.a_desc_reasons : m.b_desc_reasons),
+      other: users.getUser(iAmA ? m.user_b : m.user_a),
+      mine: iAmA ? m.a_state : m.b_state,
+      mutual: m.a_state === 1 && m.b_state === 1,
+      isNew: !(iAmA ? m.a_seen : m.b_seen),
+    };
+  });
+
+  const counts = {
+    both: all.length,
+    like: all.filter((m) => m.like >= T).length,
+    described: all.filter((m) => m.desc >= T).length,
+  };
+  const list = all
+    .filter((m) => view === 'both' || (view === 'like' ? m.like >= T : m.desc >= T))
+    .map((m) => {
+      // Which search does this card show? In "both", the one with the highest probability.
+      const kind = view === 'both' ? (m.like >= m.desc ? 'like' : 'described') : view;
+      const score = kind === 'like' ? m.like : m.desc;
+      return {
+        ...m,
+        kind,
+        score,
+        reasons: kind === 'like' ? m.likeReasons : m.descReasons,
+        fitsBoth: m.like >= T && m.desc >= T,
+        foundByThem: m.like < T && m.desc < T, // only their described twin led to me
+      };
+    });
+  // Closest twin first
+  list.sort((x, y) => y.score - x.score || y.theirDesc - x.theirDesc);
+  const body = views.matches({ list, view, counts, searching: isQueued(me), reportReasons: REPORT_REASONS });
+  stmt.markSeen.run({ me });
+  render(req, res, 'Matches', body);
+});
+
+app.post('/matches/:id/respond', requireConfirmed, (req, res) => {
+  const m = stmt.match.get(Number(req.params.id));
+  const me = req.user.id;
+  if (!m || (m.user_a !== me && m.user_b !== me)) return res.redirect('/matches');
+  const value = req.body.answer === 'yes' ? 1 : -1;
+  const iAmA = m.user_a === me;
+  (iAmA ? stmt.setA : stmt.setB).run(value, m.id);
+  const theirs = iAmA ? m.b_state : m.a_state;
+  if (value === 1 && theirs === 1) {
+    const other = users.getUser(iAmA ? m.user_b : m.user_a);
+    notifyMutual(req.user, other);
+    notifyMutual(other, req.user);
+  }
+  res.redirect('/matches');
+});
+
+app.post('/matches/:id/block', requireConfirmed, strictLimit(), (req, res) => {
+  const m = stmt.match.get(Number(req.params.id));
+  const me = req.user.id;
+  if (!m || (m.user_a !== me && m.user_b !== me)) return res.redirect('/matches');
+  const other = users.getUser(m.user_a === me ? m.user_b : m.user_a);
+  const reason = req.body.kind === 'report' ? String(req.body.reason || 'other') : null;
+  blockFromMatch(req.user, other, m.id, reason);
+  if (reason) console.log(`[report] ${req.user.spotify_id} reported ${other.spotify_id} (${reason})`);
+  res.redirect('/matches');
+});
+
+// ---------- Artist search (for the favourite artist field) ----------
+
+app.get('/api/artists', requireConfirmed, searchLimit, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 60);
+  if (q.length < 2) return res.json([]);
+  try {
+    if (config.spotifyConfigured) return res.json(await spotify.searchArtists(q));
+    if (config.devFakeLogin) return res.json(searchFakeArtists(q));
+    res.json([]);
+  } catch (err) {
+    console.error('Artist search failed:', err.message);
+    res.status(502).json([]);
+  }
+});
+
+// ---------- Dev-only fake login ----------
+
+if (config.devFakeLogin) {
+  console.warn('⚠️  DEV_FAKE_LOGIN is on: anyone can log in as any user at /dev/login. Never use this in production.');
+
+  app.get('/dev/login', (req, res) => render(req, res, 'Dev login', views.devLogin(stmt.devUsers.all())));
+
+  app.post('/dev/login/:id', (req, res) => {
+    const user = users.getUser(Number(req.params.id));
+    if (!user) return res.redirect('/dev/login');
+    req.session = { uid: user.id };
+    res.redirect(nextStep(user));
+  });
+
+  app.post('/dev/new', (req, res) => {
+    const user = createFakeUser(`tester-${crypto.randomBytes(3).toString('hex')}`);
+    req.session = { uid: user.id };
+    res.redirect(nextStep(user));
+  });
+}
+
+// ---------- Errors ----------
+
+app.use((req, res) => render(req, res, 'Not found', views.message('Not found', 'That page doesn\'t exist.'), 404));
+
+app.use((err, req, res, _next) => {
+  console.error(err);
+  render(req, res, 'Something went wrong', views.message('Something went wrong', 'Please try again in a moment.'), 500);
+});
+
+app.listen(config.port, config.host, () => {
+  console.log(`Soundmate running at ${config.baseUrl}`);
+  if (!config.spotifyConfigured) console.log('Spotify is not configured yet: see README.md');
+});

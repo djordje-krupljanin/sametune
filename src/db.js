@@ -1,0 +1,152 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const file = process.env.DATABASE_PATH || 'data/musictwin.db';
+if (file !== ':memory:') fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+
+export const db = new DatabaseSync(file);
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
+
+  CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY,
+    spotify_id    TEXT NOT NULL UNIQUE,
+    display_name  TEXT,
+    profile_url   TEXT,
+    image_url     TEXT,
+    email         TEXT,
+    notify_email  INTEGER NOT NULL DEFAULT 0,
+    confirmed     INTEGER NOT NULL DEFAULT 0,  -- user confirmed "yes, this is my Spotify profile"
+    complete      INTEGER NOT NULL DEFAULT 0,  -- criteria form filled out
+    city          TEXT,
+    city_key      TEXT,                        -- normalised city for comparing
+    country       TEXT,                        -- ISO code, e.g. DK
+    birth_year    INTEGER,
+    zodiac        TEXT,
+    listen_time   TEXT,
+    since_year    INTEGER,
+    fav_artist_id TEXT,
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TEXT
+  );
+
+  -- Top artists from Spotify (rank 1..50) plus the chosen favourite (rank 0)
+  CREATE TABLE IF NOT EXISTS user_artists (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    artist_id   TEXT NOT NULL,
+    artist_name TEXT NOT NULL,
+    rank        INTEGER NOT NULL,
+    PRIMARY KEY (user_id, artist_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_artists_artist ON user_artists(artist_id);
+`);
+
+// Added with ALTER so databases from earlier versions keep working.
+//  - spotify_country: the country of the Spotify account (can differ from where someone lives).
+//    "verified" = it came from Spotify itself rather than from the form.
+//  - twin_*: the "someone I describe" profile. NULL = "any".
+const TWIN_COLUMNS = {
+  spotify_country: 'TEXT',
+  spotify_country_verified: 'INTEGER NOT NULL DEFAULT 0',
+  match_mode: "TEXT NOT NULL DEFAULT 'me'", // unused since both searches always run
+  twin_city: 'TEXT', // unused: Spotify only stores a country, not a city
+  twin_city_key: 'TEXT',
+  twin_city_key: 'TEXT',
+  twin_country: 'TEXT',
+  twin_age_min: 'INTEGER',
+  twin_age_max: 'INTEGER',
+  twin_zodiac: 'TEXT',
+  twin_listen_time: 'TEXT',
+  twin_since_year: 'INTEGER',
+  twin_artist_id: 'TEXT',
+  twin_artist_name: 'TEXT',
+  terms_accepted_at: 'TEXT', // ticked "I'm old enough and have read the privacy page"
+};
+const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
+  if (!userColumns.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);
+}
+// The twin profile and Spotify country are now required: older profiles must be filled in again
+if (userColumns.size && !userColumns.has('spotify_country')) db.exec('UPDATE users SET complete = 0');
+db.exec('CREATE INDEX IF NOT EXISTS idx_users_twin_artist ON users(twin_artist_id)');
+
+// Older versions stored the scores differently: drop them (matches are rebuilt on the next save/login).
+const matchColumns = new Set(db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name));
+if (matchColumns.size && !matchColumns.has('like_score')) db.exec('DROP TABLE matches');
+
+db.exec(`
+  -- One row per pair, with both searches:
+  --   like_score     "someone like me": compares where they live etc. (the same for both people)
+  --   a_desc_score   "someone I describe": how well B fits A's described twin (b_desc_score: the reverse)
+  -- state: 0 = no answer yet, 1 = wants to connect, -1 = not interested
+  CREATE TABLE IF NOT EXISTS matches (
+    id             INTEGER PRIMARY KEY,
+    user_a         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_b         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    like_score     INTEGER NOT NULL,
+    like_reasons   TEXT NOT NULL,
+    a_desc_score   INTEGER NOT NULL,
+    b_desc_score   INTEGER NOT NULL,
+    a_desc_reasons TEXT NOT NULL,
+    b_desc_reasons TEXT NOT NULL,
+    a_state    INTEGER NOT NULL DEFAULT 0,
+    b_state    INTEGER NOT NULL DEFAULT 0,
+    a_seen     INTEGER NOT NULL DEFAULT 0,
+    b_seen     INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_a, user_b),
+    CHECK (user_a < user_b)
+  );
+  CREATE INDEX IF NOT EXISTS idx_matches_b ON matches(user_b);
+
+  -- New matches waiting for the daily summary email (scripts/send-digest.js)
+  CREATE TABLE IF NOT EXISTS pending_emails (
+    id            INTEGER PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    match_id      INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    score         INTEGER NOT NULL,
+    found_by_them INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_pending_emails_user ON pending_emails(user_id);
+
+  -- Safety records use Spotify usernames, so they survive someone deleting and re-creating an account
+  CREATE TABLE IF NOT EXISTS blocks (
+    blocker    TEXT NOT NULL,
+    blocked    TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (blocker, blocked)
+  );
+  CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked);
+
+  CREATE TABLE IF NOT EXISTS reports (
+    id         INTEGER PRIMARY KEY,
+    reporter   TEXT NOT NULL,
+    reported   TEXT NOT NULL,
+    reason     TEXT NOT NULL,
+    handled    INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS banned (
+    spotify_id TEXT PRIMARY KEY,
+    reason     TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+
+export function tx(fn) {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}

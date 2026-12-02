@@ -1,0 +1,20 @@
+# Caddy gets and renews a free HTTPS certificate for this domain automatically.
+# setup.sh replaces YOUR_DOMAIN and copies this file to /etc/caddy/Caddyfile.
+YOUR_DOMAIN {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:3000
+
+	# No access log on purpose: it would store every visitor's IP address.
+}
+
+# Optional: send www. to the main address. Only uncomment after adding a DNS record
+# for www.YOUR_DOMAIN, otherwise Caddy keeps failing to get a certificate for it.
+# www.YOUR_DOMAIN {
+# 	redir https://YOUR_DOMAIN{uri} permanent
+# }
