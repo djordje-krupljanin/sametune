@@ -1,23 +1,28 @@
-# Soundmate
+# SameTune
 
 Find your music twin: someone who listens exactly like you.
 
-People log in with Spotify, fill in a few details (closest big city, country, age, star sign,
-usual listening time, on Spotify since, favourite artist) and get notified when someone scores
-as a likely twin. The more people join, the better everyone's chances.
+People show that a Spotify account is theirs (with a playlist, no login needed), pick the artists
+they love, fill in a few details (closest big city, country, age, star sign, usual listening time,
+on Spotify since, favourite artist) and get notified when someone scores as a likely twin. The more people join, the better everyone's chances.
 
 Open source (MIT), non-commercial, no ads, no tracking.
 Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
 
 ## How it works
 
-1. **Log in with Spotify.** Proves the profile really belongs to you (nobody can sign up as
-   someone else), so there's no separate password. Reads your username and top 50 artists.
-2. **"Is this you?"** shows the Spotify profile that was found so you can confirm it.
+1. **Show it's your Spotify account.** SameTune shows a name like `SameTune K7Q2XP`. You create a
+   playlist with that name in Spotify (it can stay empty) and paste its link. Only the owner of an
+   account can create playlists in it, so the playlist's owner is your verified Spotify username:
+   nobody can sign up as someone else, and there's no password. Logging in again works the same way
+   (rename the playlist to the new code), or with an email link once you've confirmed your email.
+   This works for any number of users; see "Spotify limits" below for why there's no Spotify login.
+2. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
 3. **Two profiles**, both filled in by everyone:
    - **About you**: where you live now (closest big city, country), the country of your Spotify
-     account (read from Spotify when it provides it, otherwise chosen in the form), age, star sign,
-     listening time, on Spotify since, favourite artist.
+     account (chosen in the form; Spotify stopped providing it to new apps in 2026), age, star sign,
+     listening time, on Spotify since, favourite artist, and optionally up to 5 top genres from
+     your Spotify Wrapped 2026 (picked from a list of Spotify genre names).
    - **Your twin**: the person you'd love to find: Spotify account country, age range, star sign
      (or any), listening time, on Spotify since (or any), an artist they love.
 4. **Both searches always run** for every pair:
@@ -33,13 +38,14 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
 7. **Notification** in the app (badge on "Matches") and optionally by email.
 8. **You decide what to share**: usernames are never shown automatically. Once both people say
    "I'd like to connect", each can choose to share their Spotify username (and stop sharing again),
-   nothing else. There is no chat or messaging on purpose: any contact happens outside Soundmate, only if both want it.
+   nothing else. There is no chat or messaging on purpose: any contact happens outside SameTune, only if both want it.
 
 ### Match score (0–100)
 
 | Criterion | Points |
 |---|---|
 | Shared artists (required: no shared artist means no match) | up to 40 (4 per shared artist, max 20, +20 same favourite / +10 favourite in other's top list) |
+| Shared top genres from Spotify Wrapped (optional, "someone like me" only) | +3 each, max 10, counted inside the same 40 |
 | Location. Like me: same city / same country you live in. Described: Spotify account country | 25 / 10 · 25 |
 | Age gap 0 / ≤2 / ≤5 years | 10 / 7 / 4 |
 | Same usual listening time | 10 |
@@ -77,18 +83,28 @@ npm run dev
 Click **Test with fake users** on the start page. You can log in as any fake user or create a
 new one and go through the whole flow. This never works with `NODE_ENV=production`.
 
-### Connect real Spotify login
+### Connect Spotify
 
-1. Go to https://developer.spotify.com/dashboard, log in, and **Create app**.
-2. Redirect URI: `http://127.0.0.1:3000/callback` (Spotify doesn't accept `localhost`, use `127.0.0.1`).
-   Select **Web API**.
-3. Copy the **Client ID** and **Client secret** into `.env` (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`).
-4. Restart and click **Log in with Spotify**.
+1. Go to https://developer.spotify.com/dashboard, log in, and **Create app**. Select **Web API**.
+   (Spotify asks for a redirect URI; use `http://127.0.0.1:3000/callback`. It's only used by the
+   optional "Log in with Spotify", see below.)
+2. Copy the **Client ID** and **Client secret** into `.env` (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`).
+3. Restart and click **Get started**. Create a playlist with the name shown, paste its link, done.
 
-**Important limit:** new Spotify apps run in *development mode*, where only a small number of
-Spotify accounts that you add by hand under **User Management** in the dashboard can log in.
-To open it to everyone you have to apply for *extended quota* in the dashboard. Check Spotify's
-current requirements there; they've become strict.
+The playlist check and artist search only use the app's own credentials, so they work for any number of
+people. Your Spotify account (the app owner) needs **Spotify Premium** while the app is in development mode.
+
+### Spotify limits, and why there's no "Log in with Spotify" by default
+
+Since February 2026, Spotify apps in *development mode* (every new app) allow "Log in with Spotify" for at
+most **5 accounts**, added by hand under **User Management** in the dashboard. Lifting that needs
+*extended quota*, which Spotify in practice only gives to established businesses
+([migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)).
+That's why people prove their username with a playlist instead.
+
+The Spotify login is still in the code. Turn it on with `SPOTIFY_LOGIN=1` if Spotify ever approves extended
+quota (or to try it with your allowlisted accounts). It then also reads people's real top artists.
+People who aren't on the User Management list get a "SameTune is in a closed test" page.
 
 ## Tests
 
@@ -140,7 +156,8 @@ app password); without one, emails are only printed to the server log.
 
 ```
 src/server.js     routes and pages
-src/spotify.js    Spotify login, profile, top artists, artist search
+src/spotify.js    Spotify: playlist check, artist search, optional Spotify login
+src/loginlink.js  log in again with an email link
 src/score.js      the match score (pure function, tested)
 src/matching.js   finding and storing matches
 src/notify.js     emails: daily summary + "it's mutual"

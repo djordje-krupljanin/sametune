@@ -1,6 +1,6 @@
 // Server-rendered HTML pages. Everything user-provided goes through h() (HTML escaping).
 import { config } from './config.js';
-import { CITIES, COUNTRIES, COUNTRY_NAME, LISTEN_TIMES, SPOTIFY_LAUNCH_YEAR, ZODIAC } from './data.js';
+import { CITIES, COUNTRIES, COUNTRY_NAME, GENRE_GROUPS, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, genreLabel } from './data.js';
 
 export function h(value) {
   return String(value ?? '')
@@ -25,14 +25,14 @@ export function layout({ title, user, unseen = 0, body, flash = null }) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${h(title ? `${title} · Soundmate` : 'Soundmate')}</title>
+  <title>${h(title ? `${title} · SameTune` : 'SameTune')}</title>
   <link rel="stylesheet" href="/style.css">
   <meta name="theme-color" content="#110c11">
   <link rel="icon" href="data:,">
 </head>
 <body>
   <header class="top">
-    <a class="logo" href="/">Soundmate</a>
+    <a class="logo" href="/">SameTune</a>
     ${nav}
   </header>
   <main>${flash ? `<p class="notice flash" role="status">${h(flash)}</p>` : ''}${body}</main>
@@ -47,20 +47,85 @@ export function layout({ title, user, unseen = 0, body, flash = null }) {
 }
 
 export function home({ devLogin }) {
+  const start = config.spotifyConfigured
+    ? `<a class="btn big" href="/start">Get started</a>
+       ${config.spotifyLogin ? '<p><a class="btn ghost" href="/login">Log in with Spotify</a></p>' : ''}
+       <p class="muted">Already joined? <a href="/start">Log in with your playlist</a> or <a href="/login/email">get a login link by email</a>.</p>`
+    : '<p class="notice">Spotify isn\'t set up yet: add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to <code>.env</code>.</p>';
   return `
   <section class="hero">
     <h1>Somewhere out there, someone listens <em>exactly</em> like you.</h1>
-    <p class="lead">Log in with Spotify, tell us a little about yourself, and we'll let you know when we find your music twin.
+    <p class="lead">Show us your Spotify account, tell us a little about yourself, and we'll let you know when we find your music twin.
       The more people join, the better the chances.</p>
-    ${config.spotifyConfigured
-      ? '<a class="btn big" href="/login">Log in with Spotify</a>'
-      : '<p class="notice">Spotify login isn\'t set up yet: add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to <code>.env</code>.</p>'}
+    ${start}
     ${devLogin ? '<p><a class="btn ghost" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
   </section>
   <section class="steps">
-    <div><span>1</span><h3>Log in with Spotify</h3><p>Proves the profile is really yours and reads your top artists. No new password needed.</p></div>
-    <div><span>2</span><h3>Two profiles</h3><p>One about you, and one describing the twin you'd love to find. We search for both at once.</p></div>
+    <div><span>1</span><h3>Show it's your Spotify</h3><p>Make an empty playlist with a name we give you and paste its link. Takes a minute, no password needed.</p></div>
+    <div><span>2</span><h3>Two profiles</h3><p>Pick the artists you love, tell us about you and the twin you'd love to find. We search for both at once.</p></div>
     <div><span>3</span><h3>Get matched</h3><p>When someone scores high enough, you're notified. If you both say yes, you each decide whether to share your Spotify username.</p></div>
+  </section>`;
+}
+
+// Sign up / log in: prove the Spotify username with a playlist named with a code
+export function verify({ name, configured, link = '', error = null }) {
+  if (!configured) {
+    return `<section class="card narrow"><h1>Not set up yet</h1>
+      <p>Spotify isn't set up yet: add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to <code>.env</code>.</p></section>`;
+  }
+  return `
+  <section class="card narrow verify">
+    <h1>Show us your Spotify account</h1>
+    <p class="muted">No password and no Spotify login: you just make a playlist only you could make. Works for new and returning people.</p>
+    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+    <ol class="verify-steps">
+      <li>
+        <strong>Copy this name</strong>
+        <div class="code-row">
+          <code class="code" id="playlist-name">${h(name)}</code>
+          <button type="button" class="btn small-btn" data-copy="#playlist-name">Copy</button>
+        </div>
+      </li>
+      <li>
+        <strong>In Spotify, create a new playlist with that name.</strong>
+        <small>It can stay empty. Already made one? Just rename it.</small>
+      </li>
+      <li>
+        <strong>Paste the playlist's link here</strong>
+        <small>In the playlist, tap ⋯ → Share → Copy link.</small>
+        <form method="post" action="/start" class="paste-form">
+          <input name="link" value="${h(link)}" required autocomplete="off" inputmode="url"
+            placeholder="https://open.spotify.com/playlist/…" aria-label="Link to the playlist">
+          <button class="btn">Check</button>
+        </form>
+      </li>
+    </ol>
+    <p class="muted small">We only read the playlist's name and who owns it. Afterwards you can delete it.
+      Already joined and confirmed your email? <a href="/login/email">Get a login link by email</a> instead.</p>
+  </section>`;
+}
+
+export function emailLogin({ email = '', error = null } = {}) {
+  return `
+  <section class="card narrow">
+    <h1>Log in by email</h1>
+    <p class="muted">Works if you confirmed your email address on your profile. Otherwise <a href="/start">log in with a playlist</a>.</p>
+    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+    <form method="post" action="/login/email" class="paste-form">
+      <input type="email" name="email" value="${h(email)}" required maxlength="200" placeholder="you@example.com" aria-label="Email address">
+      <button class="btn">Send me a link</button>
+    </form>
+  </section>`;
+}
+
+export function loginLink(token) {
+  return `
+  <section class="card narrow center">
+    <h1>Log in to SameTune</h1>
+    <form method="post" action="/login/link">
+      <input type="hidden" name="token" value="${h(token)}">
+      <button class="btn big">Log in</button>
+    </form>
   </section>`;
 }
 
@@ -86,6 +151,33 @@ export function confirm(user) {
 }
 
 // A <select> of the user's top artists plus a live Spotify search (see public/app.js)
+// Top genres: chips plus a dropdown of Spotify genre names, grouped (see public/app.js)
+function genrePicker(selected) {
+  const groups = GENRE_GROUPS.map(([group, list]) =>
+    `<optgroup label="${h(group)}">${list.map((g) => `<option value="${h(g)}">${h(genreLabel(g))}</option>`).join('')}</optgroup>`).join('');
+  return `
+    <div class="genre-picker" data-max="${MAX_GENRES}">
+      <ul class="chips" aria-live="polite">${selected.map((g) => `
+        <li><input type="hidden" name="genre" value="${h(g)}"><span>${h(genreLabel(g))}</span>
+          <button type="button" class="chip-x" aria-label="Remove ${h(genreLabel(g))}">×</button></li>`).join('')}
+      </ul>
+      <select class="genre-add" aria-label="Add a genre"><option value="">Add a genre…</option>${groups}</select>
+    </div>`;
+}
+
+// The list of artists someone listens to: chips with a remove button, plus a search to add more (see public/app.js)
+function myArtists(artists) {
+  return `
+    <div class="my-artists">
+      <ul class="chips" aria-live="polite">${artists.map((a) => `
+        <li><input type="hidden" name="artist" value="${h(a.id)}"><span>${h(a.name)}</span>
+          <button type="button" class="chip-x" aria-label="Remove ${h(a.name)}">×</button></li>`).join('')}
+      </ul>
+      <input type="search" class="artist-q" placeholder="Search for an artist to add…" autocomplete="off" aria-label="Search for an artist to add">
+      <ul class="results" aria-live="polite"></ul>
+    </div>`;
+}
+
 function artistPicker({ field, topArtists, selected, selectedName, placeholder, required }) {
   const opts = topArtists.map((a) => [a.id, a.name]);
   if (selected && !opts.some(([id]) => id === selected)) opts.unshift([selected, selectedName || selected]);
@@ -99,6 +191,9 @@ function artistPicker({ field, topArtists, selected, selectedName, placeholder, 
       <ul class="results" aria-live="polite"></ul>
     </div>`;
 }
+
+// Genres come as an array from the form, or comma-separated from the database
+const genreValues = (g) => (Array.isArray(g) ? g : String(g || '').split(',').filter(Boolean));
 
 export function profileForm({ user, topArtists, values, errors = [], favName }) {
   const v = values;
@@ -123,7 +218,7 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   return `
   <section class="card">
     <h1>${user.complete ? 'Your profiles' : 'Tell us about you'}</h1>
-    <p class="muted">Signed in as <strong>@${h(user.spotify_id)}</strong>. We found ${topArtists.length} top artists on your Spotify account.
+    <p class="muted">Signed in as <strong>@${h(user.spotify_id)}</strong>.
       Fill in both profiles: we search for <strong>someone like you</strong> and for <strong>the twin you describe</strong> at the same time.</p>
     ${errors.length ? `<div class="errors" role="alert"><ul>${errors.map((e) => `<li>${h(e)}</li>`).join('')}</ul></div>` : ''}
     <form method="post" action="/profile">
@@ -152,10 +247,21 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
             <select name="since_year" required>${options(sinceYears, v.since_year, 'Choose…')}</select>
           </label>
           <div class="full">
+            <span class="label">Artists you listen to most</span>
+            <small>Add at least 3, the more the better (up to 50). Your matches always share at least one of them.</small>
+            ${myArtists(topArtists)}
+          </div>
+          <div class="full">
+            <span class="label">Your top genres <span class="muted">(optional, up to ${MAX_GENRES})</span></span>
+            <small>Take them from your <strong>Spotify Wrapped 2026</strong>: open Wrapped in the Spotify app and pick the top genres it shows you.
+              Shared genres count for "someone like me".</small>
+            ${genrePicker(genreValues(v.genres))}
+          </div>
+          <div class="full">
             <span class="label">Favourite artist</span>
             ${artistPicker({
               field: 'fav_artist', topArtists, selected: v.fav_artist,
-              selectedName: v.fav_artist_name || favName, placeholder: 'Choose from your top artists…', required: true,
+              selectedName: v.fav_artist_name || favName, placeholder: 'Choose one of your artists…', required: true,
             })}
           </div>
         </div>
@@ -199,10 +305,10 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
       <fieldset class="profile-block">
         <legend>Notifications</legend>
-        <label>Email (optional, never shown to anyone)
+        <label>Email (optional, never shown to anyone. Lets you log in again with an email link)
           <input type="email" name="email" maxlength="200" value="${h(v.email)}" placeholder="you@example.com">
         </label>
-        ${user.email && user.notify_email && user.email === v.email
+        ${user.email && user.email === v.email
           ? (user.email_verified
             ? '<p class="email-status ok">✓ Email address confirmed</p>'
             : `<p class="email-status">Not confirmed yet: check your inbox (and spam) for our link.
@@ -224,7 +330,7 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   <section class="card danger-zone">
     <h2>Delete my account</h2>
     <p>Removes your profile, artists and matches right away. This can't be undone.</p>
-    <form method="post" action="/account/delete" data-confirm="Delete your Soundmate account for good?">
+    <form method="post" action="/account/delete" data-confirm="Delete your SameTune account for good?">
       <button class="btn danger">Delete my account</button>
     </form>
   </section>` : ''}`;

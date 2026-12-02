@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the Soundmate backup every night
+Description=Run the SameTune backup every night
 
 [Timer]
 # Server time (usually UTC)

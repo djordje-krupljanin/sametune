@@ -1,5 +1,5 @@
 [Unit]
-Description=Send the Soundmate summary emails once a day
+Description=Send the SameTune summary emails once a day
 
 [Timer]
 # Server time (usually UTC): 08:00 UTC is 09:00 in winter / 10:00 in summer in Central Europe

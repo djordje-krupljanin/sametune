@@ -14,7 +14,8 @@ const stmt = {
   confirm: db.prepare('UPDATE users SET email_verified = 1, email_token_hash = NULL, email_token_expires = NULL WHERE id = ?'),
 };
 
-export const needsConfirmation = (user) => Boolean(user.email && user.notify_email && !user.email_verified);
+// Any saved address is confirmed: it allows email notifications (if turned on) and logging in with an email link
+export const needsConfirmation = (user) => Boolean(user.email && !user.email_verified);
 
 export async function sendConfirmation(user) {
   const token = crypto.randomBytes(32).toString('base64url');
@@ -22,8 +23,8 @@ export async function sendConfirmation(user) {
   const link = `${config.baseUrl}/verify-email?token=${token}`;
   return sendRaw(
     user.email,
-    'Confirm your email for Soundmate',
-    `Hi!\n\nSomeone (hopefully you) wants Soundmate emails at this address.\n` +
+    'Confirm your email for SameTune',
+    `Hi!\n\nSomeone (hopefully you) added this address to a SameTune account.\n` +
       `Please confirm by opening this link within 48 hours:\n\n${link}\n\n` +
       `If this wasn't you, just ignore this email: you won't get anything else from us.\n`,
   );

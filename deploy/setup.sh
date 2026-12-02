@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Soundmate: one-time setup for a fresh Ubuntu 24.04 server.
+# SameTune: one-time setup for a fresh Ubuntu 24.04 server.
 #
 # Run on the server as root:
 #   bash setup.sh <your-domain> <git-repo-url>
@@ -96,7 +96,7 @@ ln -sf "$APP_DIR/deploy/admin.sh" /usr/local/bin/musictwin
 step "Settings file ($ENV_FILE)"
 if [[ ! -f "$ENV_FILE" ]]; then
   cat > "$ENV_FILE" <<EOF
-# Soundmate settings. After editing: systemctl restart musictwin
+# SameTune settings. After editing: systemctl restart musictwin
 NODE_ENV=production
 BASE_URL=https://$DOMAIN
 HOST=127.0.0.1
@@ -106,6 +106,8 @@ SESSION_SECRET=$(openssl rand -hex 32)
 # From https://developer.spotify.com/dashboard
 SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
+# 1 = also offer "Log in with Spotify" (max 5 allowlisted accounts in development mode). Leave at 0.
+SPOTIFY_LOGIN=0
 
 # Shown on the About, Privacy and Terms pages
 CONTACT_EMAIL=

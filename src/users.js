@@ -12,6 +12,16 @@ const stmt = {
       spotify_country = COALESCE(excluded.spotify_country, users.spotify_country),
       spotify_country_verified = MAX(users.spotify_country_verified, excluded.spotify_country_verified)
     RETURNING *`),
+  // Username proven with the playlist check: no email, country, picture or artists from Spotify,
+  // so existing values are kept. The person proved the account is theirs, so it's confirmed right away.
+  upsertVerified: db.prepare(`
+    INSERT INTO users (spotify_id, display_name, profile_url, confirmed)
+    VALUES (:spotify_id, :display_name, :profile_url, 1)
+    ON CONFLICT (spotify_id) DO UPDATE SET
+      display_name = excluded.display_name,
+      profile_url  = excluded.profile_url,
+      confirmed    = 1
+    RETURNING *`),
   byId: db.prepare('SELECT * FROM users WHERE id = ?'),
   clearTop: db.prepare('DELETE FROM user_artists WHERE user_id = ? AND rank > 0'),
   clearFav: db.prepare('DELETE FROM user_artists WHERE user_id = ? AND rank = 0'),
@@ -25,7 +35,7 @@ const stmt = {
     UPDATE users SET
       city = :city, city_key = :city_key, country = :country, birth_year = :birth_year,
       zodiac = :zodiac, listen_time = :listen_time, since_year = :since_year,
-      fav_artist_id = :fav_artist_id,
+      fav_artist_id = :fav_artist_id, genres = :genres,
       -- a changed email address has to be confirmed again (SQLite compares with the old value here)
       email_verified = CASE WHEN email IS :email THEN email_verified ELSE 0 END,
       email = :email, notify_email = :notify_email,
@@ -48,6 +58,12 @@ function setTopArtists(userId, artists) {
   stmt.clearTop.run(userId);
   artists.forEach((a, i) => stmt.addArtist.run(userId, a.id, a.name, i + 1));
 }
+
+export const upsertVerifiedUser = (profile) => stmt.upsertVerified.get({
+  spotify_id: profile.spotify_id,
+  display_name: profile.display_name ?? null,
+  profile_url: profile.profile_url ?? null,
+});
 
 // Called on every login: creates the user the first time, refreshes profile + top artists after that.
 export function upsertSpotifyUser(profile, topArtists) {
@@ -77,6 +93,7 @@ export function saveProfile(id, p) {
       listen_time: p.listen_time,
       since_year: p.since_year,
       fav_artist_id: p.fav.id,
+      genres: p.genres?.length ? p.genres.join(',') : null,
       email: p.email ?? null,
       notify_email: p.notify_email ? 1 : 0,
       spotify_country: p.spotify_country ?? null,
@@ -90,6 +107,8 @@ export function saveProfile(id, p) {
       twin_artist_name: p.twin?.artist?.name ?? null,
     });
     stmt.clearFav.run(id);
+    // Artists picked in the form (people without "Log in with Spotify" have no top artists from Spotify)
+    if (p.artists) setTopArtists(id, p.artists);
     stmt.addArtist.run(id, p.fav.id, p.fav.name, 0);
   });
 }

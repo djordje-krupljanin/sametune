@@ -1,5 +1,5 @@
 [Unit]
-Description=Soundmate daily summary emails
+Description=SameTune daily summary emails
 After=network-online.target
 Wants=network-online.target
 

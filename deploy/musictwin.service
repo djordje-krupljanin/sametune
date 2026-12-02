@@ -1,5 +1,5 @@
 [Unit]
-Description=Soundmate website
+Description=SameTune website
 After=network-online.target
 Wants=network-online.target
 
