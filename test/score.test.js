@@ -95,3 +95,33 @@ test('"someone like me" uses where people live; "someone I describe" uses the Sp
   const livesInGermany = person({ country: 'DE', city: 'Berlin', city_key: 'berlin', spotify_country: 'DK' }, [['a1', 'Radiohead']]);
   assert.ok(!scoreWanted(me, livesInGermany, YEAR).reasons.some((r) => r.includes('Germany')));
 });
+
+// ---- Safety rule: age gaps ----
+import { agesCompatible, maxAgeGap } from '../src/score.js';
+
+test('the younger the person, the smaller the allowed age gap', () => {
+  assert.equal(maxAgeGap(16), 2);
+  assert.equal(maxAgeGap(19), 3);
+  assert.equal(maxAgeGap(22), 5);
+  assert.equal(maxAgeGap(27), 8);
+  assert.equal(maxAgeGap(35), 12);
+  assert.equal(maxAgeGap(50), 20);
+});
+
+test('minors are only ever matched with minors', () => {
+  const born = (age) => YEAR - age;
+  assert.ok(agesCompatible(born(16), born(17), YEAR));
+  assert.ok(!agesCompatible(born(17), born(18), YEAR)); // one year apart, but one is an adult
+  assert.ok(!agesCompatible(born(16), born(40), YEAR));
+  assert.ok(!agesCompatible(born(15), born(17) - 1, YEAR)); // 15 and 18
+});
+
+test('adult age gaps follow the younger person', () => {
+  const born = (age) => YEAR - age;
+  assert.ok(agesCompatible(born(19), born(22), YEAR));   // 3 years, younger is 19: ok
+  assert.ok(!agesCompatible(born(19), born(23), YEAR));  // 4 years: too much at 19
+  assert.ok(agesCompatible(born(28), born(36), YEAR));   // 8 years at 28: ok
+  assert.ok(!agesCompatible(born(28), born(37), YEAR));
+  assert.ok(agesCompatible(born(45), born(65), YEAR));   // 20 years at 45: ok
+  assert.ok(agesCompatible(born(30), born(30), YEAR));   // same age always ok
+});

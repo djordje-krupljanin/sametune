@@ -14,6 +14,31 @@ import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC } from './data.js';
 
 const ZODIAC_NAME = Object.fromEntries(ZODIAC.map(([k, label]) => [k, label.split(' ')[1]]));
 
+// ---------- Safety rule: who may be matched at all, by age ----------
+// The younger person decides how big the age gap may be. Under-18s only ever see under-18s.
+export const AGE_GAP_RULES = [
+  // [younger person is under this age, max gap in years]
+  [18, 2],
+  [20, 3],
+  [25, 5],
+  [30, 8],
+  [40, 12],
+  [Infinity, 20],
+];
+
+export function maxAgeGap(youngerAge) {
+  return AGE_GAP_RULES.find(([under]) => youngerAge < under)[1];
+}
+
+export function agesCompatible(birthYearA, birthYearB, year = new Date().getFullYear()) {
+  const a = year - birthYearA;
+  const b = year - birthYearB;
+  const younger = Math.min(a, b);
+  const older = Math.max(a, b);
+  if (younger < 18 && older >= 18) return false;
+  return older - younger <= maxAgeGap(younger);
+}
+
 function sharedArtists(a, b) {
   return [...a.artists.keys()].filter((id) => b.artists.has(id));
 }

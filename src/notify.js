@@ -26,20 +26,27 @@ const stmt = {
   done: db.prepare('DELETE FROM pending_emails WHERE user_id = ? AND id <= ?'),
 };
 
-// Returns true if the email was handed over (or printed, without SMTP)
-async function send(user, subject, text) {
-  if (!user.notify_email || !user.email) return true;
+// Sends one email. Returns true if it was handed over (or printed, without SMTP).
+export async function sendRaw(to, subject, text) {
   if (!transport) {
-    console.log(`\n[email to ${user.email}] ${subject}\n${text}\n`);
+    console.log(`\n[email to ${to}] ${subject}\n${text}\n`);
     return true;
   }
   try {
-    await transport.sendMail({ from: config.smtp.from, to: user.email, subject, text });
+    await transport.sendMail({ from: config.smtp.from, to, subject, text });
     return true;
   } catch (err) {
-    console.error(`Email to user ${user.id} failed:`, err.message);
+    console.error('Email failed:', err.message);
     return false;
   }
+}
+
+// Only people who turned emails on AND confirmed their address get notifications
+const wantsEmail = (user) => Boolean(user?.notify_email && user.email && user.email_verified);
+
+async function send(user, subject, text) {
+  if (!wantsEmail(user)) return true;
+  return sendRaw(user.email, subject, text);
 }
 
 const footer = () =>
@@ -48,15 +55,26 @@ const footer = () =>
 
 // foundByThem: they don't fit *your* searches that well, but you fit their described twin.
 export function notifyNewMatch(user, matchId, score, { foundByThem = false } = {}) {
-  if (!user.notify_email || !user.email) return;
+  if (!wantsEmail(user)) return;
   stmt.queue.run(user.id, matchId, score, foundByThem ? 1 : 0);
 }
 
-export function notifyMutual(user, other) {
+// Both said yes. No usernames here: each person decides on the site whether to share theirs.
+export function notifyMutual(user) {
   return send(
     user,
-    "It's mutual: meet your music twin",
-    `You and your music twin both said yes.\n\nTheir Spotify username is ${other.spotify_id}: ${other.profile_url}${footer()}`,
+    "It's mutual: you and a music twin both said yes",
+    'You and one of your music twins both said "I\'d like to connect".\n\n' +
+      'You can now choose whether to share your Spotify username with them. Only if you want to.' + footer(),
+  );
+}
+
+// The other person chose to share their username with this user
+export function notifyShared(user, other) {
+  return send(
+    user,
+    'Your music twin shared their Spotify username',
+    `Your music twin chose to share their Spotify profile with you: ${other.spotify_id}\n${other.profile_url}${footer()}`,
   );
 }
 
@@ -73,7 +91,7 @@ export async function sendDigests() {
       ? `You have ${twins} new possible music twin${twins === 1 ? '' : 's'}`
       : 'Someone is looking for someone just like you';
     const ok = await send(user, subject, `Since our last email:\n\n- ${lines.join('\n- ')}\n\n` +
-      (config.reveal === 'mutual' ? 'If you both say yes, you will see each other\'s Spotify username.' : '') + footer());
+      'If you both say yes, you can each choose whether to share your Spotify username.' + footer());
     if (ok) {
       stmt.done.run(row.user_id, row.last_id);
       sent++;

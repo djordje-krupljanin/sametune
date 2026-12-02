@@ -25,7 +25,10 @@ const stmt = {
     UPDATE users SET
       city = :city, city_key = :city_key, country = :country, birth_year = :birth_year,
       zodiac = :zodiac, listen_time = :listen_time, since_year = :since_year,
-      fav_artist_id = :fav_artist_id, email = :email, notify_email = :notify_email,
+      fav_artist_id = :fav_artist_id,
+      -- a changed email address has to be confirmed again (SQLite compares with the old value here)
+      email_verified = CASE WHEN email IS :email THEN email_verified ELSE 0 END,
+      email = :email, notify_email = :notify_email,
       spotify_country = CASE WHEN spotify_country_verified = 1 THEN spotify_country ELSE :spotify_country END,
       twin_country = :twin_country, twin_age_min = :twin_age_min, twin_age_max = :twin_age_max,
       twin_zodiac = :twin_zodiac, twin_listen_time = :twin_listen_time, twin_since_year = :twin_since_year,

@@ -1,0 +1,175 @@
+# Soundmate: things to think about before going public
+
+A list of problems and hurdles to go through before inviting strangers.
+Tick things off as you go.
+
+**Priority:**
+🔴 sort out before going public · 🟡 sort out soon after, or before you grow · 🟢 nice to have / later
+
+---
+
+## 1. Spotify (the biggest hurdle)
+
+- [ ] 🔴 **User limit in development mode.** New Spotify apps only allow a handful of accounts that you add
+      by hand in the dashboard. Everyone else gets an error at login.
+      → Decide: launch only for a small invited group, or apply for *extended quota*.
+- [ ] 🔴 **Extended quota may not be approved.** Since 2025 Spotify mostly gives it to registered
+      businesses with many users. A non-commercial hobby project may be rejected.
+      → Read the current requirements in the dashboard *before* spending money on hosting.
+      → Plan B: let people prove their username another way, e.g. a public playlist named with a code.
+        This means they type their artists themselves. Check that the Spotify API still allows it.
+- [ ] 🔴 **Spotify's Developer Terms and Policy.** Read them with this exact use case in mind:
+      showing one user's listening data to *other* users, matching people, and storing data.
+      → Look specifically at rules on sharing user data, how long you may keep it, and which kinds of apps are allowed.
+- [ ] 🔴 **Branding rules.** You may not use the Spotify logo or name in a way that looks official.
+      The "Log in with Spotify" button has its own design rules.
+      → Keep "Not affiliated with Spotify" in the footer and check the button against Spotify's design guidelines.
+- [ ] 🟡 **Spotify can change or remove API features.** They removed several in late 2024. If top artists
+      or the account country disappear, matching breaks.
+      → Follow the Spotify developer blog/changelog. Fewer features used = less risk.
+- [ ] 🟡 **Account country may not be provided.** Not every app gets the `country` field from Spotify.
+      Then users pick it themselves and can enter anything.
+- [ ] 🟡 **Top artists get out of date.** They're only refreshed when someone logs in again.
+      Inactive users keep old taste data.
+      → See "stale profiles" under Product.
+- [ ] 🟢 **Users can revoke access** at spotify.com → Account → Apps. Soundmate doesn't notice that.
+      Their profile stays until they delete it.
+- [ ] 🟢 **Spotify rate limits.** A big rush of logins (e.g. after going viral) can get temporarily blocked by Spotify.
+
+## 2. Safety (people meeting strangers)
+
+- [x] 🔴 **Minors and adults.** ✅ Done: under-18s only match under-18s (max 2 years apart), and the allowed
+      age gap grows with the younger person's age (19: 3 years, 20–24: 5, 25–29: 8, 30–39: 12, 40+: 20).
+      Adjust the numbers in `AGE_GAP_RULES` in `src/score.js` if you want.
+- [x] 🔴 **Sharing is now a choice** ✅: after a mutual yes, each person decides whether to share their
+      username (with a warning to check Spotify privacy settings), and can stop sharing again.
+- [ ] 🟡 **What a shared username exposes.** After a mutual "yes", the other person can open your Spotify
+      profile. Depending on settings, that shows a real name, photo and public playlists, and Spotify now has
+      in-app messages.
+      → Say this clearly before people click "I'd like to connect". Suggest checking Spotify privacy settings.
+- [ ] 🔴 **People can be identified.** City + exact age + taste + username can be enough to find
+      someone in real life.
+      → Consider showing an age range ("25–29") instead of the exact age, and only the country for small cities.
+- [x] 🔴 **Email addresses aren't verified.** ✅ Done: nobody gets emails until they click a confirmation link
+      (valid 48 hours, "send again" button on the profile). A changed address must be confirmed again.
+- [ ] 🔴 **Who handles reports, and how fast?** There's a `musictwin reports` command but no alerts.
+      → Decide how often you check (daily right after launch), and write on the privacy page where people
+        can turn for urgent problems.
+- [ ] 🟡 **Fake profiles.** Spotify accounts are free and quick to create, so a banned person can come back
+      with a new account. Bans only block that one username.
+- [ ] 🟡 **People lie about age.** There's no age check apart from the checkbox. Be clear about this in the terms.
+- [ ] 🟡 **Is it friendship or dating?** People will read it either way. Decide and say it on the start page.
+      It changes expectations, the safety tips, and possibly legal requirements.
+- [ ] 🟢 **Safety tips page:** meet in public, don't share your address, how to block or report.
+
+## 3. Privacy and legal (GDPR if you have EU users)
+
+- [x] 🔴 **Privacy policy that's actually complete.** ✅ Written (`/privacy`, text in `src/legal.js`): who runs it,
+      what's stored, legal bases, who sees what, providers, retention, rights, cookies, age.
+- [ ] 🔴 **Fill in who runs it** in the settings file: `OPERATOR_NAME`, `CONTACT_EMAIL`, `OPERATOR_COUNTRY`,
+      `SOURCE_URL`, `HOSTING_PROVIDER`, `EMAIL_PROVIDER` (and `OPERATOR_ADDRESS` if your country requires one).
+      Until then the pages show a red "not filled in yet".
+- [ ] 🟡 **Have the legal texts read once by someone who knows the rules** (a law student friend, a
+      volunteer legal clinic…). They're a solid standard for a hobby project, but they're not legal advice.
+- [x] 🔴 **Contact details / imprint.** ✅ `/about` page shows name, optional address and email from the settings.
+      Check whether your country requires a postal address (Germany and Austria do).
+- [x] 🔴 **Terms of use.** ✅ Written (`/terms`): free, non-profit, minimum age, rules of conduct, safety tips,
+      moderation, no guarantees, limited liability. People agree to them at sign-up.
+- [ ] 🟡 **Data processing agreements** with the server host and the email provider. Most offer a
+      standard one you accept in their dashboard.
+- [ ] 🟡 **Data export requests.** People may ask for a copy of their data. Right now that's a manual job.
+      → Add a "download my data" button, or at least a script for it.
+- [ ] 🟡 **What if data leaks?** Under GDPR you have to report a data breach within 72 hours.
+      → Know beforehand who you'd contact and how you'd tell users.
+- [ ] 🟡 **Inactive accounts.** GDPR says don't keep data longer than needed.
+      → E.g. delete profiles after 12 months without a login (with an email warning first).
+- [ ] 🟢 **Cookies:** only one login cookie is used, which normally doesn't need a cookie banner.
+      Keep it that way (no analytics or tracking scripts).
+- [ ] 🔴 **The name "Soundmate".** Checked on 2 December 2026:
+      - **Already in use:** Soundmate Ltd. makes "Soundmate" controller apps for audio devices (App Store, Google Play),
+        there's a social app called "Soundmate-Live", and an older student project "SoundMates" that also matched
+        people via Spotify. A US trademark "SOUND-MATE" (Bosch, audio equipment) seems still active.
+      - **Domains:** soundmate.com and soundmate.app are taken; soundmate.org looked free; .io, .eu and .dk unknown.
+      → For a small non-commercial project this is probably OK, but the social app is close enough to cause confusion.
+        Consider a more distinctive name before you print anything or grow, and check the EU trademark database
+        (euipo.europa.eu, "eSearch plus") and your own country's register.
+
+## 4. Product (will people actually find a twin?)
+
+- [ ] 🔴 **Empty start ("cold start").** With few users, almost nobody gets a match, and people who see
+      "No twins yet" don't come back.
+      → Launch in one city, school, university or community first, so people are close together.
+      → Say clearly that it gets better as more people join, and that they'll get an email when someone is found.
+- [ ] 🟡 **Very popular artists make everyone look alike.** Sharing Taylor Swift says less than sharing
+      a small local band.
+      → Give rare shared artists more points than very popular ones.
+- [ ] 🟡 **Match threshold (60%).** It may be too strict (no matches) or too loose (bad matches).
+      → Watch real data after launch and adjust `MATCH_THRESHOLD`.
+- [ ] 🟡 **Stale profiles.** People who signed up once and left still show up as matches and never answer.
+      → Hide people who haven't logged in for a few months, or show "last active".
+- [ ] 🟡 **"Waiting for them" forever.** If the other person never answers, the match stays open.
+      → E.g. a reminder in the summary email, or let matches expire after some weeks.
+- [ ] 🟢 **Only English.** Translate if your audience is mostly e.g. Danish- or German-speaking.
+- [ ] 🟢 **Accessibility:** test with keyboard only and a screen reader, and check text contrast.
+- [ ] 🟢 **New Spotify accounts** have few or no top artists yet, so they get few matches.
+
+## 5. Technical
+
+- [ ] 🔴 **Not tested for real yet:** Spotify login with a real account, `setup.sh` on a real server,
+      sending real emails. Test all three with a few friends before going public.
+- [ ] 🔴 **`DEV_FAKE_LOGIN` must be `0` online.** Otherwise anyone can log in as anyone. The app refuses
+      it in production mode, but double-check the settings file.
+- [ ] 🔴 **Backups off the server.** The nightly backups live on the same server. If the server is lost,
+      they're gone too.
+      → Turn on the hosting provider's backups, or copy them elsewhere regularly.
+      → Try restoring a backup once, so you know it works.
+- [ ] 🟡 **Monitoring.** Nobody notices if the site goes down.
+      → Free uptime monitor (e.g. UptimeRobot, Better Stack) on `https://your-domain/healthz`, alerting you by email.
+- [ ] 🟡 **Security updates for the app's packages.** Ubuntu updates itself, but the app's npm packages don't.
+      → Run `npm audit` and update now and then (e.g. monthly), then `musictwin update`.
+- [ ] 🟡 **Email limits.** Free email plans have daily limits (often a few hundred a day). With more users,
+      the summary emails go over that.
+      → Watch the provider's dashboard and budget for a paid plan if it grows.
+- [ ] 🟡 **Restarting loses queued matching.** If the server restarts right after someone saves their
+      profile, their matching may be skipped until they save or log in again.
+      → Run a catch-up matching job at startup or nightly.
+- [ ] 🟢 **Growth limits.** One server with SQLite handles tens of thousands of users. Beyond that you'd move
+      to PostgreSQL, a real job queue and more servers. Not needed for launch.
+- [ ] 🟢 **Extra protection against forged form posts (CSRF).** Today this relies on the browser's
+      SameSite cookie protection, which is fine for modern browsers. Real CSRF tokens are stronger.
+
+## 6. Your time and money
+
+- [ ] 🟡 **Ongoing work:** checking reports, answering emails and privacy requests, updates, fixing problems.
+      Even small, estimate 1–2 hours a week, more right after launch.
+- [ ] 🟡 **Costs:** server (~€4–6/month), domain (~€10/year), maybe email if it grows. Decide how you pay
+      for it long-term (out of pocket, donations…). "Non-commercial" can still accept donations, but check
+      local rules if you do.
+- [ ] 🟡 **What if you want to stop?** Have a shutdown plan: tell users, delete all data and backups,
+      revoke the Spotify app.
+- [ ] 🟢 **Help from others:** since it's open source, decide whether you accept contributions on GitHub
+      and how (a short CONTRIBUTING note).
+
+## 7. Getting people to join
+
+- [ ] 🟡 **How will people find it?** It only works with many users in the same places.
+      Plan where you announce it: friends, communities, a subreddit, local music groups, social media.
+- [ ] 🟢 **Easy sharing:** a "share Soundmate" link or image after sign-up ("I just joined to find my music twin").
+
+---
+
+## Already in place ✅
+
+These are handled in the current code, so no work is needed. Good to know when you go through the list:
+
+- Login only through Spotify (nobody can claim someone else's username), no passwords stored
+- Spotify login tokens aren't kept
+- Spotify usernames only shown after both say yes
+- Block and report on every match, bans, blocks survive account deletion
+- Account deletion that removes everything right away
+- Age, terms and privacy checkbox at sign-up
+- Age-gap safety rule (minors only with minors), email confirmation before any email
+- Privacy policy, terms of use and About page
+- Rate limits, security headers, HTTPS via Caddy, firewall, automatic Ubuntu security updates
+- Nightly backups (14 days), daily summary email instead of one per match
+- No tracking, no ads, a single login cookie

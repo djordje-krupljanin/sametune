@@ -8,6 +8,13 @@ export const config = {
   // Only listen on this machine; Caddy in front handles the outside world and HTTPS
   host: env.HOST || '127.0.0.1',
   contactEmail: env.CONTACT_EMAIL || '',
+  // Shown on the About, Privacy and Terms pages
+  operatorName: env.OPERATOR_NAME || '',
+  operatorAddress: env.OPERATOR_ADDRESS || '',      // optional; required in some countries (e.g. Germany)
+  operatorCountry: env.OPERATOR_COUNTRY || '',      // whose law applies to the terms
+  sourceUrl: env.SOURCE_URL || '',                  // link to the GitHub repository
+  hostingProvider: env.HOSTING_PROVIDER || '',      // e.g. "Hetzner Online GmbH (Germany)"
+  emailProvider: env.EMAIL_PROVIDER || '',          // e.g. "Brevo (France)"
   backupDir: env.BACKUP_DIR || 'backups',
   backupKeepDays: Number(env.BACKUP_KEEP_DAYS ?? 14),
   baseUrl: (env.BASE_URL || `http://127.0.0.1:${port}`).replace(/\/$/, ''),
@@ -16,7 +23,6 @@ export const config = {
   sessionSecret: env.SESSION_SECRET || '',
   threshold: Number(env.MATCH_THRESHOLD ?? 60),
   candidateLimit: Number(env.CANDIDATE_LIMIT ?? 2000),
-  reveal: env.REVEAL_MODE === 'instant' ? 'instant' : 'mutual',
   minAge: Number(env.MIN_AGE ?? 16),
   devFakeLogin: env.DEV_FAKE_LOGIN === '1' && !isProd,
   smtp: {
@@ -32,6 +38,10 @@ config.spotifyConfigured = Boolean(config.spotifyClientId && config.spotifyClien
 
 if (isProd && (!config.sessionSecret || config.sessionSecret === 'change-me')) {
   throw new Error('Set SESSION_SECRET to a long random string before running in production.');
+}
+if (isProd) {
+  const missing = ['OPERATOR_NAME', 'CONTACT_EMAIL', 'HOSTING_PROVIDER'].filter((k) => !env[k]);
+  if (missing.length) console.warn(`⚠️  Fill in ${missing.join(', ')}: the privacy page and terms need them.`);
 }
 if (!config.sessionSecret || config.sessionSecret === 'change-me') {
   config.sessionSecret = 'dev-only-insecure-secret';

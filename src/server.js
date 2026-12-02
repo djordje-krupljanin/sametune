@@ -8,10 +8,12 @@ import { db } from './db.js';
 import * as spotify from './spotify.js';
 import * as users from './users.js';
 import * as views from './views.js';
+import * as legal from './legal.js';
 import { queueMatching, isQueued } from './matching.js';
 import { blockFromMatch, isBanned, REPORT_REASONS } from './safety.js';
 import { rateLimit } from './ratelimit.js';
-import { notifyMutual } from './notify.js';
+import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
+import { notifyMutual, notifyShared } from './notify.js';
 import { COUNTRY_NAME, LISTEN_TIMES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey } from './data.js';
 import { createFakeUser, searchFakeArtists } from './dev.js';
 
@@ -70,6 +72,9 @@ const stmt = {
   match: db.prepare('SELECT * FROM matches WHERE id = ?'),
   setA: db.prepare('UPDATE matches SET a_state = ? WHERE id = ?'),
   setB: db.prepare('UPDATE matches SET b_state = ? WHERE id = ?'),
+  // Sharing marks the match as "new" for the other person, so their badge lights up
+  shareA: db.prepare('UPDATE matches SET a_share = :on, b_seen = CASE WHEN :on = 1 THEN 0 ELSE b_seen END WHERE id = :id'),
+  shareB: db.prepare('UPDATE matches SET b_share = :on, a_seen = CASE WHEN :on = 1 THEN 0 ELSE a_seen END WHERE id = :id'),
   devUsers: db.prepare(`
     SELECT u.id, u.spotify_id, u.city,
       (SELECT COUNT(*) FROM matches m WHERE m.user_a = u.id OR m.user_b = u.id) AS match_count
@@ -86,7 +91,10 @@ app.use((req, res, next) => {
 
 function render(req, res, title, body, status = 200) {
   const unseen = req.user ? stmt.unseen.get({ me: req.user.id }).n : 0;
-  res.status(status).type('html').send(views.layout({ title, user: req.user?.confirmed ? req.user : null, unseen, body }));
+  // One-time message shown after a redirect ("We sent you a confirmation link…")
+  const flash = req.session?.flash || null;
+  if (flash) req.session.flash = undefined;
+  res.status(status).type('html').send(views.layout({ title, user: req.user?.confirmed ? req.user : null, unseen, body, flash }));
 }
 
 const requireUser = (req, res, next) => (req.user ? next() : res.redirect('/'));
@@ -105,7 +113,9 @@ app.get('/', (req, res) => {
   render(req, res, null, views.home({ devLogin: config.devFakeLogin }));
 });
 
-app.get('/privacy', (req, res) => render(req, res, 'Privacy', views.privacy()));
+app.get('/privacy', (req, res) => render(req, res, 'Privacy policy', legal.privacy()));
+app.get('/terms', (req, res) => render(req, res, 'Terms of use', legal.terms()));
+app.get('/about', (req, res) => render(req, res, 'About', legal.about()));
 
 // ---------- Spotify login ----------
 
@@ -198,7 +208,7 @@ function readProfileForm(body, user) {
   if (values.notify_email && !values.email) errors.push('Add an email address to get email notifications.');
   values.agree = body.agree === 'on';
   if (!user.terms_accepted_at && !values.agree) {
-    errors.push(`Please confirm that you're at least ${config.minAge} and have read the privacy page.`);
+    errors.push(`Please confirm that you're at least ${config.minAge} and agree to the terms and privacy policy.`);
   }
 
   // Favourite artist: one of their own top artists, or one picked via search
@@ -263,8 +273,33 @@ app.post('/profile', requireConfirmed, strictLimit(), (req, res) => {
   }
   users.saveProfile(req.user.id, profile);
   users.acceptTerms(req.user.id);
+  // New or changed email address: send a confirmation link (unless a fresh one is already on its way)
+  const saved = users.getUser(req.user.id);
+  const linkPending = saved.email === req.user.email && saved.email_token_expires > Date.now();
+  if (needsConfirmation(saved) && !linkPending) {
+    sendConfirmation(saved);
+    req.session.flash = `We sent a confirmation link to ${saved.email}. Click it to start getting emails.`;
+  }
   queueMatching(req.user.id); // runs right after this response, so saving stays fast
   res.redirect('/matches');
+});
+
+app.post('/profile/resend-email', requireConfirmed, strictLimit(), async (req, res) => {
+  if (needsConfirmation(req.user)) {
+    await sendConfirmation(req.user);
+    req.session.flash = `We sent a new confirmation link to ${req.user.email}.`;
+  }
+  res.redirect('/profile');
+});
+
+app.get('/verify-email', strictLimit(), (req, res) => {
+  const userId = confirmToken(req.query.token);
+  if (!userId) {
+    return render(req, res, 'Link expired', views.message('This link doesn\'t work anymore',
+      'Confirmation links expire after 48 hours. Log in and use "Send the link again" on your profile.'), 400);
+  }
+  render(req, res, 'Email confirmed', views.message('Email confirmed 🎉',
+    'You\'ll now get a short summary email when there are new matches.', { href: '/matches', label: 'See my matches' }));
 });
 
 app.post('/account/delete', requireUser, (req, res) => {
@@ -303,6 +338,8 @@ app.get('/matches', requireConfirmed, (req, res) => {
       mine: iAmA ? m.a_state : m.b_state,
       mutual: m.a_state === 1 && m.b_state === 1,
       isNew: !(iAmA ? m.a_seen : m.b_seen),
+      myShare: Boolean(iAmA ? m.a_share : m.b_share),
+      theirShare: Boolean(iAmA ? m.b_share : m.a_share),
     };
   });
 
@@ -347,6 +384,26 @@ app.post('/matches/:id/respond', requireConfirmed, (req, res) => {
     notifyMutual(other, req.user);
   }
   res.redirect('/matches');
+});
+
+// A match where both said yes, seen from the logged-in user. null if it isn't theirs or isn't mutual.
+function myMutualMatch(req) {
+  const m = stmt.match.get(Number(req.params.id));
+  const me = req.user.id;
+  if (!m || (m.user_a !== me && m.user_b !== me) || m.a_state !== 1 || m.b_state !== 1) return null;
+  const iAmA = m.user_a === me;
+  return { m, iAmA, other: users.getUser(iAmA ? m.user_b : m.user_a) };
+}
+
+// Share (or stop sharing) my Spotify username with this one match
+app.post('/matches/:id/share', requireConfirmed, strictLimit(), (req, res) => {
+  const x = myMutualMatch(req);
+  if (!x) return res.redirect('/matches');
+  const on = req.body.share === 'on' ? 1 : 0;
+  const before = x.iAmA ? x.m.a_share : x.m.b_share;
+  (x.iAmA ? stmt.shareA : stmt.shareB).run({ on, id: x.m.id });
+  if (on && !before) notifyShared(x.other, req.user);
+  res.redirect(`/matches#match-${x.m.id}`);
 });
 
 app.post('/matches/:id/block', requireConfirmed, strictLimit(), (req, res) => {

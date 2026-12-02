@@ -12,7 +12,7 @@
 // compared, via indexed lookups, capped at the N with the most overlap.
 import { db, tx } from './db.js';
 import { config } from './config.js';
-import { scorePair, scoreWanted } from './score.js';
+import { scorePair, scoreWanted, agesCompatible } from './score.js';
 import { notifyNewMatch } from './notify.js';
 
 const stmt = {
@@ -34,6 +34,7 @@ const stmt = {
     ) c
     JOIN users u ON u.id = c.id
     WHERE u.complete = 1
+      AND ABS(u.birth_year - :birth_year) <= 20
       -- never match people who blocked each other
       AND NOT EXISTS (
         SELECT 1 FROM blocks b
@@ -74,13 +75,19 @@ export function findMatchesFor(userId, { notify = true } = {}) {
   const created = [];
   tx(() => {
     const checked = new Set();
-    for (const { id } of stmt.candidates.all({ me: userId, me_spotify: me.spotify_id, twin: me.twin_artist_id ?? null, limit: config.candidateLimit })) {
+    for (const { id } of stmt.candidates.all({ me: userId, me_spotify: me.spotify_id, birth_year: me.birth_year, twin: me.twin_artist_id ?? null, limit: config.candidateLimit })) {
       checked.add(id);
       const other = loadProfile(id);
+      const match = existing.get(id);
+      // Safety rule first: ages too far apart (or a minor and an adult) never match,
+      // and an existing match is removed, e.g. after someone changed their birth year
+      if (!agesCompatible(me.birth_year, other.birth_year)) {
+        if (match) stmt.remove.run(match.id);
+        continue;
+      }
       const like = scorePair(me, other);
       const mine = scoreWanted(me, other);
       const theirs = scoreWanted(other, me);
-      const match = existing.get(id);
 
       if (like.score >= T || mine.score >= T || theirs.score >= T) {
         const iAmA = userId < id;
@@ -110,7 +117,10 @@ export function findMatchesFor(userId, { notify = true } = {}) {
     }
     // Old matches with people who are no longer candidates at all
     for (const [otherId, match] of existing) {
-      if (!checked.has(otherId) && match.a_state === 0 && match.b_state === 0) stmt.remove.run(match.id);
+      if (checked.has(otherId)) continue;
+      const unanswered = match.a_state === 0 && match.b_state === 0;
+      const other = stmt.user.get(otherId);
+      if (unanswered || !other || !agesCompatible(me.birth_year, other.birth_year)) stmt.remove.run(match.id);
     }
   });
 

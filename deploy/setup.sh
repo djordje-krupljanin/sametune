@@ -107,11 +107,21 @@ SESSION_SECRET=$(openssl rand -hex 32)
 SPOTIFY_CLIENT_ID=
 SPOTIFY_CLIENT_SECRET=
 
-# Shown in the footer and on the privacy page
+# Shown on the About, Privacy and Terms pages
 CONTACT_EMAIL=
+# --- Who runs it (shown on the About, Privacy and Terms pages) ---
+OPERATOR_NAME=
+# Optional; some countries (e.g. Germany, Austria) require a postal address on every public website
+OPERATOR_ADDRESS=
+# Whose law applies to the terms, e.g. Denmark
+OPERATOR_COUNTRY=
+# Link to the GitHub repository
+SOURCE_URL=
+# Companies that process data for you, e.g. "Hetzner Online GmbH (Germany)" and "Brevo (France)"
+HOSTING_PROVIDER=
+EMAIL_PROVIDER=
 
 MATCH_THRESHOLD=60
-REVEAL_MODE=mutual
 MIN_AGE=16
 
 # Email (optional). Without SMTP_HOST, emails are only written to the log.

@@ -31,8 +31,9 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
    closest twin first, with a filter: **Both / Someone like me / Someone I describe**. If someone
    else's twin description fits you, you see them too ("They're looking for someone like you").
 7. **Notification** in the app (badge on "Matches") and optionally by email.
-8. **Mutual reveal**: Spotify usernames are only shown once both people say "I'd like to
-   connect". Set `REVEAL_MODE=instant` to show them straight away instead.
+8. **You decide what to share**: usernames are never shown automatically. Once both people say
+   "I'd like to connect", each can choose to share their Spotify username (and stop sharing again),
+   nothing else. There is no chat or messaging on purpose: any contact happens outside Soundmate, only if both want it.
 
 ### Match score (0–100)
 
@@ -157,8 +158,8 @@ public/           CSS and the small page script
 ## Privacy
 
 See the in-app Privacy page. In short: only the data needed for matching is stored, Spotify
-tokens aren't kept after login, email addresses are never shown, usernames are only revealed
-on mutual yes, and users can delete everything instantly from "My profile".
+tokens aren't kept after login, email addresses are never shown, usernames are only shown
+if that person chooses to share them after a mutual yes, and users can delete everything instantly from "My profile".
 
 ## License
 

@@ -12,7 +12,7 @@ const options = (list, selected, placeholder) =>
   (placeholder ? `<option value="">${h(placeholder)}</option>` : '') +
   list.map(([v, label]) => `<option value="${h(v)}"${String(v) === String(selected ?? '') ? ' selected' : ''}>${h(label)}</option>`).join('');
 
-export function layout({ title, user, unseen = 0, body }) {
+export function layout({ title, user, unseen = 0, body, flash = null }) {
   const nav = user
     ? `<nav>
         <a href="/matches">Matches${unseen ? ` <span class="badge" aria-label="${unseen} new">${unseen}</span>` : ''}</a>
@@ -35,10 +35,11 @@ export function layout({ title, user, unseen = 0, body }) {
     <a class="logo" href="/">Soundmate</a>
     ${nav}
   </header>
-  <main>${body}</main>
+  <main>${flash ? `<p class="notice flash" role="status">${h(flash)}</p>` : ''}${body}</main>
   <footer>
-    <a href="/privacy">Privacy</a> ·${config.contactEmail ? ` <a href="mailto:${h(config.contactEmail)}">Contact</a> ·` : ''} Open source ·
-    Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
+    <a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
+    ${config.sourceUrl ? `<a href="${h(config.sourceUrl)}" target="_blank" rel="noopener">Open source</a>` : 'Open source'} ·
+    Free and non-profit · Not affiliated with Spotify.
   </footer>
   <script src="/app.js" defer></script>
 </body>
@@ -59,7 +60,7 @@ export function home({ devLogin }) {
   <section class="steps">
     <div><span>1</span><h3>Log in with Spotify</h3><p>Proves the profile is really yours and reads your top artists. No new password needed.</p></div>
     <div><span>2</span><h3>Two profiles</h3><p>One about you, and one describing the twin you'd love to find. We search for both at once.</p></div>
-    <div><span>3</span><h3>Get matched</h3><p>When someone scores high enough, you're notified. Usernames are shared ${config.reveal === 'mutual' ? 'only when you both say yes' : 'straight away'}.</p></div>
+    <div><span>3</span><h3>Get matched</h3><p>When someone scores high enough, you're notified. If you both say yes, you each decide whether to share your Spotify username.</p></div>
   </section>`;
 }
 
@@ -174,6 +175,8 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
               <span>to</span>
               <select name="twin_age_max" aria-label="Oldest age" required>${options(ages, v.twin_age_max, 'To')}</select>
             </span>
+            <small>For safety, only similar ages are matched: the younger someone is, the smaller the age gap.
+              Under-18s are only matched with other under-18s.</small>
           </label>
           <label>Star sign
             <select name="twin_zodiac">${options(ZODIAC, v.twin_zodiac, 'Any star sign')}</select>
@@ -199,13 +202,19 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
         <label>Email (optional, never shown to anyone)
           <input type="email" name="email" maxlength="200" value="${h(v.email)}" placeholder="you@example.com">
         </label>
+        ${user.email && user.notify_email && user.email === v.email
+          ? (user.email_verified
+            ? '<p class="email-status ok">✓ Email address confirmed</p>'
+            : `<p class="email-status">Not confirmed yet: check your inbox (and spam) for our link.
+                <button class="link" formaction="/profile/resend-email" formnovalidate>Send the link again</button></p>`)
+          : ''}
         <label class="check"><input type="checkbox" name="notify_email"${v.notify_email ? ' checked' : ''}> Email me when I get a possible match</label>
-        <small>You'll always see new matches here on the site too.</small>
+        <small>We'll send a link to confirm your address first. You'll always see new matches here on the site too.</small>
       </fieldset>
 
       ${user.terms_accepted_at ? '' : `
       <label class="check agree"><input type="checkbox" name="agree" required${v.agree ? ' checked' : ''}>
-        I'm at least ${config.minAge} years old and I've read the <a href="/privacy" target="_blank">privacy page</a>.</label>`}
+        I'm at least ${config.minAge} years old and I agree to the <a href="/terms" target="_blank">terms</a> and the <a href="/privacy" target="_blank">privacy policy</a>.</label>`}
       <div class="row">
         <button class="btn big">${user.complete ? 'Save and look for twins' : 'Find my music twin'}</button>
       </div>
@@ -223,6 +232,29 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
 function ageOf(birthYear) {
   return new Date().getFullYear() - birthYear;
+}
+
+// Shown once both said "I'd like to connect": each person decides what to share.
+function mutualPanel(m) {
+  const theirs = m.theirShare
+    ? '<p class="share-line ok">✓ They shared their Spotify username with you (see above).</p>'
+    : '<p class="share-line">They haven\'t shared their Spotify username. That\'s their choice; maybe later.</p>';
+  const mine = m.myShare
+    ? `<form method="post" action="/matches/${m.id}/share" class="share-form">
+        <p class="share-line ok">✓ You're sharing your Spotify username with them.</p>
+        <button class="link" name="share" value="off">Stop sharing</button>
+      </form>`
+    : `<form method="post" action="/matches/${m.id}/share" class="share-form"
+          data-confirm="Share your Spotify username with this person? They'll be able to open your Spotify profile.">
+        <button class="btn small-btn" name="share" value="on">Share my Spotify username</button>
+        <small>Only if you want to. They'll be able to open your Spotify profile, so check your Spotify privacy settings first.</small>
+      </form>`;
+  return `
+    <div class="mutual">
+      <p class="status ok">It's mutual! 🎉 You both said yes.</p>
+      ${theirs}
+      ${mine}
+    </div>`;
 }
 
 const VIEW_LABELS = { both: 'Both', like: 'Someone like me', described: 'Someone I describe' };
@@ -244,7 +276,7 @@ export function matches({ list, view, counts, searching = false, reportReasons =
     ${searchingNote}
     <section class="card narrow center">
       <h2>No twins here yet</h2>
-      <p>We look again every time someone new joins. ${config.reveal === 'mutual' ? 'New matches show up here' : 'You will be notified here'} (and by email, if you turned that on).</p>
+      <p>We look again every time someone new joins. New matches show up here (and by email, if you turned that on).</p>
       <p class="muted">Tip: share the site with friends, since every new person raises everyone's chances.</p>
     </section>`;
   }
@@ -258,7 +290,8 @@ export function matches({ list, view, counts, searching = false, reportReasons =
       const o = m.other;
       const place = `Lives in ${o.city}, ${COUNTRY_NAME[o.country] || o.country}`;
       const spotify = o.spotify_country && o.spotify_country !== o.country ? ` · Spotify account in ${COUNTRY_NAME[o.spotify_country] || o.spotify_country}` : '';
-      const revealed = config.reveal === 'instant' || m.mutual;
+      // Their username is only shown if THEY chose to share it with you, after a mutual yes
+      const revealed = m.mutual && m.theirShare;
       const closest = i === 0 && !m.foundByThem;
 
       let title;
@@ -268,8 +301,8 @@ export function matches({ list, view, counts, searching = false, reportReasons =
       else title = 'Fits the twin you described';
 
       let actions;
-      if (m.mutual) actions = '<p class="status ok">It\'s mutual! 🎉</p>';
-      else if (m.mine === 1) actions = `<p class="status">You said yes. Waiting for them${config.reveal === 'instant' ? '' : ' before usernames are shared'}.</p>`;
+      if (m.mutual) actions = mutualPanel(m);
+      else if (m.mine === 1) actions = '<p class="status">You said yes. Waiting for them.</p>';
       else actions = `
         <form method="post" action="/matches/${m.id}/respond" class="row">
           <button class="btn" name="answer" value="yes">I'd like to connect</button>
@@ -277,7 +310,7 @@ export function matches({ list, view, counts, searching = false, reportReasons =
         </form>`;
 
       return `
-      <article class="match${m.isNew ? ' new' : ''}${closest ? ' closest' : ''}">
+      <article class="match${m.isNew ? ' new' : ''}${closest ? ' closest' : ''}" id="match-${m.id}">
         <div class="score" style="--p:${m.score}" title="${m.kind === 'like' ? 'How much they are like you' : 'How well they fit the twin you described'}"><span>${m.score}%</span></div>
         <div class="body">
           <div class="pills">
@@ -289,7 +322,7 @@ export function matches({ list, view, counts, searching = false, reportReasons =
           </div>
           ${revealed
             ? `<h2>${h(o.display_name)} <a href="${h(o.profile_url)}" target="_blank" rel="noopener">@${h(o.spotify_id)} ↗</a></h2>`
-            : `<h2>${title}</h2>`}
+            : `<h2>${m.mutual ? 'Your music twin' : title}</h2>`}
           <p class="muted">${h(place + spotify)} · ${ageOf(o.birth_year)} years old</p>
           <p class="both-scores">Like you: <strong>${m.like}%</strong> · Fits your description: <strong>${m.desc}%</strong>
             ${m.foundByThem ? ` · You fit their description: <strong>${m.theirDesc}%</strong>` : ''}</p>
@@ -312,29 +345,6 @@ export function matches({ list, view, counts, searching = false, reportReasons =
       </article>`;
     }).join('')}
   </div>`;
-}
-
-export function privacy() {
-  return `
-  <section class="card">
-    <h1>Privacy</h1>
-    <p>Soundmate is an open-source, non-commercial project. Here is exactly what it stores:</p>
-    <ul>
-      <li><strong>From Spotify:</strong> your username, display name, profile picture link, account country and email address (if Spotify shares them) and up to 50 top artists. Spotify login tokens are used once at login and are not stored.</li>
-      <li><strong>From you:</strong> where you live (city and country), birth year, star sign, usual listening time, year you joined Spotify, favourite artist, and the description of the twin you're looking for.</li>
-    </ul>
-    <p><strong>What others see:</strong> your matches see your city, country, age and the things you have in common.
-      ${config.reveal === 'mutual'
-        ? 'Your Spotify username and name are only shown to a match after you <em>both</em> said yes.'
-        : 'Your matches also see your Spotify username and name.'}
-      Your email address is never shown to anyone.</p>
-    <p><strong>Deleting:</strong> you can delete your account at any time from "My profile". Everything is removed right away.</p>
-    <p><strong>Safety:</strong> you can block or report anyone from their match card. Blocks and reports are linked to Spotify usernames and are kept even after an account is deleted, so a blocked person can't simply sign up again to reach you.</p>
-    <p><strong>Emails:</strong> only if you turn them on: at most one summary a day about new matches, plus a message when a match is mutual.</p>
-    <p><strong>Backups:</strong> the database is backed up every night. Backups are kept for ${config.backupKeepDays} days, so deleted data also disappears from them after that.</p>
-    <p>No ads, no tracking, no selling of data. Cookies are only used to keep you logged in.</p>
-    ${config.contactEmail ? `<p><strong>Contact:</strong> questions, or want a copy of your data? Email <a href="mailto:${h(config.contactEmail)}">${h(config.contactEmail)}</a>.</p>` : ''}
-  </section>`;
 }
 
 export function devLogin(users) {

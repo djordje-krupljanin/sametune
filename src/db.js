@@ -64,7 +64,10 @@ const TWIN_COLUMNS = {
   twin_since_year: 'INTEGER',
   twin_artist_id: 'TEXT',
   twin_artist_name: 'TEXT',
-  terms_accepted_at: 'TEXT', // ticked "I'm old enough and have read the privacy page"
+  terms_accepted_at: 'TEXT', // ticked "I'm old enough and agree to the terms and privacy policy"
+  email_verified: 'INTEGER NOT NULL DEFAULT 0', // clicked the confirmation link
+  email_token_hash: 'TEXT',      // SHA-256 of the confirmation link token (the token itself is never stored)
+  email_token_expires: 'INTEGER', // ms since epoch
 };
 const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
 for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
@@ -102,7 +105,24 @@ db.exec(`
     CHECK (user_a < user_b)
   );
   CREATE INDEX IF NOT EXISTS idx_matches_b ON matches(user_b);
+`);
 
+// After a mutual "yes", each person decides for themselves whether to share their Spotify username.
+// There is deliberately no chat or messaging. Added with ALTER for existing databases.
+const MATCH_EXTRA_COLUMNS = {
+  a_share: 'INTEGER NOT NULL DEFAULT 0', // 1 = A shares their Spotify username with B
+  b_share: 'INTEGER NOT NULL DEFAULT 0',
+};
+const currentMatchColumns = new Set(db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name));
+for (const [name, type] of Object.entries(MATCH_EXTRA_COLUMNS)) {
+  if (!currentMatchColumns.has(name)) db.exec(`ALTER TABLE matches ADD COLUMN ${name} ${type}`);
+}
+// An earlier version had preset icebreaker messages; they were removed (no chat at all)
+for (const old of ['a_icebreaker', 'b_icebreaker']) {
+  if (currentMatchColumns.has(old)) db.exec(`ALTER TABLE matches DROP COLUMN ${old}`);
+}
+
+db.exec(`
   -- New matches waiting for the daily summary email (scripts/send-digest.js)
   CREATE TABLE IF NOT EXISTS pending_emails (
     id            INTEGER PRIMARY KEY,

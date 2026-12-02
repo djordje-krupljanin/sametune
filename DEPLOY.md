@@ -89,7 +89,9 @@ It takes a few minutes. It:
 nano /etc/musictwin/musictwin.env
 ```
 
-Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `CONTACT_EMAIL`. Save with Ctrl+O, Enter, Ctrl+X. Then:
+Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `CONTACT_EMAIL`, `OPERATOR_NAME`,
+`OPERATOR_COUNTRY`, `SOURCE_URL` and `HOSTING_PROVIDER` (plus `EMAIL_PROVIDER` once you set up email).
+The About, Privacy and Terms pages use them; until they're filled in, those pages show a red "not filled in yet". Save with Ctrl+O, Enter, Ctrl+X. Then:
 
 ```bash
 musictwin restart
@@ -129,6 +131,8 @@ Without it, matches still show up on the site. Emails only go to the server log.
 - [ ] The "Test with fake users" button is **not** on the start page (`DEV_FAKE_LOGIN=0`)
 
 ## 8. Before you invite people
+
+Go through **[LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** for the full list of risks and open points. The most important:
 
 - [ ] Read the privacy page on the live site and adjust it if needed (in `src/views.js`). Is the contact email right?
 - [ ] In the EU you may need a short "who runs this" notice (name + contact). Check your country's rules.
