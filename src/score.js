@@ -5,12 +5,13 @@
 //
 // Points per criterion (same weights in both searches):
 //   Artists ............... up to 40  (always required: shared artist, or the twin artist I asked for)
+//                           "like me" only: shared top genres add 3 each (max 10) to this block, still max 40
 //   Location .............. 25 (like me: same city 25 / same country 10; described: Spotify country 25)
 //   Age ................... 10
 //   Listening time ........ 10
 //   On Spotify since ...... 10 same year / 5 one year apart
 //   Star sign ............. 5
-import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC } from './data.js';
+import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC, genreLabel } from './data.js';
 
 const ZODIAC_NAME = Object.fromEntries(ZODIAC.map(([k, label]) => [k, label.split(' ')[1]]));
 
@@ -43,6 +44,13 @@ function sharedArtists(a, b) {
   return [...a.artists.keys()].filter((id) => b.artists.has(id));
 }
 
+// Top genres are stored comma-separated (optional, up to 5)
+const genreList = (user) => (user.genres ? String(user.genres).split(',').filter(Boolean) : []);
+export function sharedGenres(a, b) {
+  const theirs = new Set(genreList(b));
+  return genreList(a).filter((g) => theirs.has(g));
+}
+
 function sharedText(shared, artists) {
   const names = shared.slice(0, 5).map((id) => artists.get(id));
   const more = shared.length > 5 ? ` +${shared.length - 5} more` : '';
@@ -63,6 +71,12 @@ export function scorePair(a, b) {
   } else if ((a.fav_artist_id && b.artists.has(a.fav_artist_id)) || (b.fav_artist_id && a.artists.has(b.fav_artist_id))) {
     artistPts += 10;
     reasons.push("One of your favourite artists is in the other's top artists");
+  }
+  // Shared top genres (from Spotify Wrapped) help people with only a few artists in common
+  const genres = sharedGenres(a, b);
+  if (genres.length) {
+    artistPts += Math.min(10, genres.length * 3);
+    reasons.push(`${genres.length} shared top genre${genres.length === 1 ? '' : 's'}: ${genres.map(genreLabel).join(', ')}`);
   }
   let score = Math.min(40, artistPts);
 

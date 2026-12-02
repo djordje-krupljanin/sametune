@@ -125,3 +125,34 @@ test('adult age gaps follow the younger person', () => {
   assert.ok(agesCompatible(born(45), born(65), YEAR));   // 20 years at 45: ok
   assert.ok(agesCompatible(born(30), born(30), YEAR));   // same age always ok
 });
+
+// ---- Top genres (optional, "someone like me" only) ----
+
+test('shared top genres add 3 points each, at most 10', () => {
+  const a = person({ genres: 'indie pop,art pop,shoegaze' }, [['a1', 'Radiohead'], ['x', 'X']]);
+  const b = person(
+    { city: 'Aarhus', city_key: 'aarhus', birth_year: 2002, zodiac: 'virgo', listen_time: 'morning', since_year: 2016, fav_artist_id: 'z',
+      genres: 'shoegaze,indie pop,techno' },
+    [['a1', 'Radiohead'], ['z', 'Z']],
+  );
+  // Same pair as "partial similarity" (33) plus 2 shared genres (6)
+  const { score, reasons } = scorePair(a, b);
+  assert.equal(score, 39);
+  assert.ok(reasons.includes('2 shared top genres: Indie Pop, Shoegaze'));
+  assert.equal(scorePair(b, a).score, 39);
+
+  const five = 'pop,rock,techno,jazz,folk';
+  const c = person({ genres: five, fav_artist_id: 'q' }, [['a1', 'Radiohead']]);
+  const d = person({ genres: five, fav_artist_id: 'r' }, [['a1', 'Radiohead']]);
+  // 1 shared artist (4) + 5 genres capped at 10 + same city 25 + age 10 + listen 10 + since 10 + star sign 5
+  assert.equal(scorePair(c, d).score, 74);
+});
+
+test('genres alone never make a match, and missing genres cost nothing', () => {
+  const a = person({ genres: 'pop,rock' }, [['a1', 'Radiohead']]);
+  const b = person({ genres: 'pop,rock', fav_artist_id: 'b1' }, [['b1', 'Björk']]);
+  assert.equal(scorePair(a, b).score, 0);
+
+  const artists = [['a1', 'Radiohead'], ['a2', 'Björk'], ['a3', 'Robyn'], ['a4', 'MØ'], ['a5', 'SZA']];
+  assert.equal(scorePair(person({ genres: null }, artists), person({ genres: 'pop' }, artists)).score, 100);
+});

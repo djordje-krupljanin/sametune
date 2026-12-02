@@ -64,3 +64,35 @@ export function cityKey(city) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
+
+// Top genres, as Spotify names them (e.g. in Wrapped). Spotify has thousands of tiny genres and no longer
+// offers a list through its API, so this is a fixed list of common ones. Keys are Spotify's own lowercase names.
+export const GENRE_GROUPS = [
+  ['Pop', ['pop', 'dance pop', 'indie pop', 'art pop', 'electropop', 'synthpop', 'dream pop', 'bedroom pop', 'hyperpop',
+    'alt z', 'chamber pop', 'k-pop', 'j-pop', 'latin pop', 'danish pop', 'swedish pop', 'norwegian pop', 'german pop',
+    'french pop', 'italian pop', 'spanish pop', 'dutch pop', 'uk pop', 'schlager', 'show tunes']],
+  ['Rock', ['rock', 'alternative rock', 'indie rock', 'modern rock', 'classic rock', 'hard rock', 'soft rock', 'garage rock',
+    'psychedelic rock', 'progressive rock', 'folk rock', 'post-punk', 'punk', 'pop punk', 'emo', 'grunge', 'shoegaze',
+    'new wave', 'permanent wave', 'britpop']],
+  ['Metal', ['metal', 'heavy metal', 'alternative metal', 'nu metal', 'metalcore', 'death metal', 'black metal', 'doom metal']],
+  ['Hip hop and rap', ['hip hop', 'rap', 'pop rap', 'trap', 'melodic rap', 'conscious hip hop', 'east coast hip hop',
+    'west coast rap', 'southern hip hop', 'uk hip hop', 'drill', 'uk drill', 'grime', 'german hip hop', 'french hip hop',
+    'danish hip hop', 'swedish hip hop']],
+  ['R&B, soul and funk', ['r&b', 'contemporary r&b', 'alternative r&b', 'neo soul', 'soul', 'funk', 'disco', 'motown', 'gospel']],
+  ['Electronic and dance', ['electronic', 'edm', 'house', 'deep house', 'tech house', 'progressive house', 'techno',
+    'melodic techno', 'trance', 'drum and bass', 'dubstep', 'uk garage', 'big room', 'electro', 'ambient', 'downtempo',
+    'trip hop', 'lo-fi beats', 'chillwave', 'synthwave', 'idm']],
+  ['Folk, country and singer-songwriter', ['indie folk', 'folk', 'singer-songwriter', 'americana', 'country',
+    'contemporary country', 'country pop', 'bluegrass']],
+  ['Latin', ['latin', 'reggaeton', 'urbano latino', 'trap latino', 'bachata', 'salsa', 'cumbia', 'regional mexican',
+    'corridos tumbados', 'sertanejo', 'mpb', 'funk carioca']],
+  ['African and Caribbean', ['afrobeats', 'afropop', 'amapiano', 'dancehall', 'reggae']],
+  ['Jazz, blues and classical', ['jazz', 'contemporary jazz', 'smooth jazz', 'blues', 'classical', 'orchestral',
+    'neoclassical', 'opera']],
+  ['Film, games and more', ['soundtrack', 'video game music', 'anime', 'worship', "children's music", 'comedy']],
+];
+export const GENRES = GENRE_GROUPS.flatMap(([, list]) => list);
+export const GENRE_SET = new Set(GENRES);
+// "dance pop" -> "Dance Pop", "r&b" -> "R&B"
+export const genreLabel = (g) => g.replace(/(^|[\s-])([a-z])/g, (m, sep, c) => sep + c.toUpperCase()).replace(/R&b/g, 'R&B').replace(/^Edm$/, 'EDM').replace(/^Idm$/, 'IDM').replace(/^Mpb$/, 'MPB').replace(/^Uk /, 'UK ').replace(/^K-pop$/, 'K-Pop').replace(/^J-pop$/, 'J-Pop');
+export const MAX_GENRES = 5;

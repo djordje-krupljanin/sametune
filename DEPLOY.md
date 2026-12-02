@@ -1,4 +1,4 @@
-# Putting Soundmate online
+# Putting SameTune online
 
 A step-by-step guide, from nothing to a live site with HTTPS, backups and email.
 Plan for about an hour the first time. Most of it is waiting for things to be created.
@@ -10,14 +10,12 @@ The software, HTTPS certificates and a small email plan are free.
 
 ## 0. Before you start
 
-- [ ] **Check Spotify's limits.** New Spotify apps only allow a handful of accounts that you add by
-      hand. Opening it to everyone needs "extended quota" approval from Spotify, which is hard to get
-      for hobby projects. Read the current rules in the
-      [Spotify dashboard](https://developer.spotify.com/dashboard) first. Launching for friends and
-      friends-of-friends works either way.
+- [ ] **Spotify Premium on your own account.** Since 2026, Spotify apps in development mode only work while
+      the app owner has Premium. People sign up with a playlist check (no Spotify login), so the 5-user limit
+      of development mode doesn't apply. See the README's "Spotify limits".
 - [ ] **Put the code on GitHub** as a public repository:
       ```bash
-      git init && git add . && git commit -m "Soundmate"
+      git init && git add . && git commit -m "SameTune"
       ```
       Then create an empty repository on github.com and follow its "push an existing repository" steps.
       The `.gitignore` keeps your `.env`, the database and backups out of it.
@@ -100,8 +98,11 @@ musictwin restart
 ## 5. Spotify dashboard
 
 In your app on [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) → **Settings**:
+Nothing else is needed: the playlist check and artist search only use the Client ID and secret.
+
+Only if you turn on `SPOTIFY_LOGIN=1` ("Log in with Spotify"):
 - **Redirect URIs:** add `https://your-domain.com/callback` (you can keep the `127.0.0.1` one for local testing)
-- **User Management:** add the Spotify accounts (name + email) that are allowed to log in while the app is in development mode
+- **User Management:** add the Spotify accounts (name + the email of their Spotify account) that may use it, at most 5 in development mode
 
 ## 6. Email (optional, but recommended)
 
@@ -117,7 +118,7 @@ Without it, matches still show up on the site. Emails only go to the server log.
    SMTP_PORT=587
    SMTP_USER=...
    SMTP_PASS=...
-   MAIL_FROM="Soundmate <hello@your-domain.com>"
+   MAIL_FROM="SameTune <hello@your-domain.com>"
    ```
 4. Run `musictwin restart`, then test with `musictwin digest`.
 
@@ -125,7 +126,7 @@ Without it, matches still show up on the site. Emails only go to the server log.
 
 - [ ] `https://your-domain.com` opens with a padlock
 - [ ] `https://your-domain.com/healthz` says `ok`
-- [ ] Log in with Spotify, confirm your profile, fill in both profiles
+- [ ] **Get started**: create the playlist, paste its link, pick artists, fill in both profiles
 - [ ] `musictwin status` shows the site running and both timers scheduled
 - [ ] `musictwin backup` writes a backup
 - [ ] The "Test with fake users" button is **not** on the start page (`DEV_FAKE_LOGIN=0`)
@@ -191,6 +192,9 @@ systemctl start musictwin
 |---|---|
 | Site doesn't load | `musictwin status`, then `musictwin logs` |
 | No padlock / HTTPS error | Does the domain point to the server (`ping your-domain.com`)? Then `journalctl -u caddy -n 50` |
-| Spotify says "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://your-domain.com/callback` |
-| Someone can't log in with Spotify | In development mode they must be added under User Management |
+| "We couldn't open that playlist" | The playlist must be public: in Spotify, ⋯ → Make public (or Add to profile) |
+| Every playlist check fails, or artist search finds nothing | `musictwin logs`. Check `SPOTIFY_CLIENT_ID`/`SECRET`, and that your Spotify Premium is active |
+| No login link arrives by email | Links only go to addresses confirmed on the profile. Check the SMTP settings (`musictwin digest`) |
+| With `SPOTIFY_LOGIN=1`: "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://your-domain.com/callback` |
+| With `SPOTIFY_LOGIN=1`: "SameTune is in a closed test" | In development mode they must be added under User Management (max 5) |
 | No emails arrive | `musictwin digest` and look for errors. Check the SMTP settings and the domain verification |

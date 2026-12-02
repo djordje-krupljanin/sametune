@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Soundmate: install the newest version from GitHub and restart.
+# SameTune: install the newest version from GitHub and restart.
 # Run on the server as root:  bash /opt/musictwin/app/deploy/update.sh
 set -euo pipefail
 

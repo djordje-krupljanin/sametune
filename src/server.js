@@ -13,9 +13,10 @@ import { queueMatching, isQueued } from './matching.js';
 import { blockFromMatch, isBanned, REPORT_REASONS } from './safety.js';
 import { rateLimit } from './ratelimit.js';
 import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
+import { sendLoginLinks, useLoginToken } from './loginlink.js';
 import { notifyMutual, notifyShared } from './notify.js';
-import { COUNTRY_NAME, LISTEN_TIMES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey } from './data.js';
-import { createFakeUser, searchFakeArtists } from './dev.js';
+import { COUNTRY_NAME, GENRE_SET, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey } from './data.js';
+import { FAKE_ARTISTS, createFakeUser, searchFakeArtists } from './dev.js';
 
 const app = express();
 app.set('trust proxy', 1); // Caddy runs in front of the app
@@ -51,7 +52,8 @@ app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
 app.use(cookieSession({
   name: 'mt_session',
   keys: [config.sessionSecret],
-  maxAge: 30 * 24 * 60 * 60 * 1000,
+  // Long, so people rarely need to log in again (that takes a playlist or an email link)
+  maxAge: 180 * 24 * 60 * 60 * 1000,
   sameSite: 'lax',
   httpOnly: true,
   secure: config.isProd,
@@ -117,16 +119,108 @@ app.get('/privacy', (req, res) => render(req, res, 'Privacy policy', legal.priva
 app.get('/terms', (req, res) => render(req, res, 'Terms of use', legal.terms()));
 app.get('/about', (req, res) => render(req, res, 'About', legal.about()));
 
-// ---------- Spotify login ----------
+// ---------- Sign up / log in with a playlist ----------
+// The person creates a playlist named with a code we show them and pastes its link. Only the owner of a
+// Spotify account can create playlists in it, so the playlist's owner is their verified username.
+// Works with any number of users: it only uses the app's own Spotify credentials, not a Spotify login.
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L: easy to read and type
+const CODE_VALID_MS = 3 * 60 * 60 * 1000;
+const playlistName = (code) => `SameTune ${code}`;
+const squash = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// The same code is kept while someone switches to Spotify and back, so it doesn't change under them
+function verifyCode(req) {
+  const v = req.session.verify;
+  if (v && v.expires > Date.now() && /^[A-Z2-9]{6}$/.test(v.code)) return v.code;
+  const code = Array.from(crypto.randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+  req.session.verify = { code, expires: Date.now() + CODE_VALID_MS };
+  return code;
+}
+
+app.get('/start', (req, res) => {
+  if (req.user?.confirmed) return res.redirect(nextStep(req.user));
+  const code = config.spotifyConfigured ? verifyCode(req) : null;
+  render(req, res, 'Get started', views.verify({ name: code && playlistName(code), configured: config.spotifyConfigured }));
+});
+
+app.post('/start', strictLimit(), async (req, res, next) => {
+  if (!config.spotifyConfigured) return res.redirect('/start');
+  const code = verifyCode(req);
+  const name = playlistName(code);
+  const link = String(req.body.link || '').slice(0, 500);
+  const fail = (error) => render(req, res, 'Get started', views.verify({ name, configured: true, link, error }), 400);
+  try {
+    const id = await spotify.readPlaylistLink(link);
+    if (!id) {
+      return fail('That doesn\'t look like a link to a Spotify playlist. In Spotify, open the playlist, tap ⋯ → Share → Copy link, and paste it here.');
+    }
+    const playlist = await spotify.getPlaylist(id);
+    if (!playlist) {
+      return fail('We couldn\'t open that playlist. Make sure it\'s public: in Spotify, open the playlist, tap ⋯ and choose "Make public" (or "Add to profile").');
+    }
+    if (!squash(`${playlist.name} ${playlist.description}`).includes(code)) {
+      return fail(`That playlist is called "${playlist.name}". Rename it to "${name}" and press "Check" again.`);
+    }
+    if (isBanned(playlist.owner.spotify_id)) {
+      return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use SameTune.'), 403);
+    }
+    const user = users.upsertVerifiedUser(playlist.owner);
+    req.session.verify = undefined; // a code works only once
+    req.session.uid = user.id;
+    req.session.flash = `Done! You're @${user.spotify_id}. You can delete the "${name}" playlist now.`;
+    res.redirect(nextStep(user));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------- Log in again with an email link ----------
+
+app.get('/login/email', (req, res) => render(req, res, 'Log in', views.emailLogin()));
+
+app.post('/login/email', strictLimit(), async (req, res, next) => {
+  const email = String(req.body.email || '').trim().slice(0, 200);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return render(req, res, 'Log in', views.emailLogin({ email, error: 'That email address doesn\'t look right.' }), 400);
+  }
+  try {
+    // Not awaited, and the same answer whether or not the address is known: neither the reply nor its
+    // timing tells anyone who is on SameTune
+    sendLoginLinks(email).catch((err) => console.error('Login link failed:', err.message));
+    render(req, res, 'Check your inbox', views.message('Check your inbox',
+      `If ${email} belongs to a SameTune account with a confirmed email address, we just sent it a login link. It works for 30 minutes. No email? Check your spam folder, or log in with a playlist instead.`,
+      { href: '/start', label: 'Log in with a playlist' }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Email apps sometimes open links to scan them, so the link itself only shows a button
+app.get('/login/link', (req, res) => render(req, res, 'Log in', views.loginLink(String(req.query.token || ''))));
+
+app.post('/login/link', strictLimit(), (req, res) => {
+  const userId = useLoginToken(req.body.token);
+  const user = userId && users.getUser(userId);
+  if (!user) {
+    return render(req, res, 'Link expired', views.message('This link doesn\'t work anymore',
+      'Login links work once, for 30 minutes. Ask for a new one, or log in with a playlist.', { href: '/login/email', label: 'Get a new link' }), 400);
+  }
+  req.session.uid = user.id;
+  res.redirect(nextStep(user));
+});
+
+// ---------- "Log in with Spotify" (only with SPOTIFY_LOGIN=1, see config.js) ----------
 
 app.get('/login', strictLimit(), (req, res) => {
-  if (!config.spotifyConfigured) return res.redirect('/');
+  if (!config.spotifyLogin) return res.redirect('/start');
   const state = crypto.randomBytes(16).toString('hex');
   req.session.oauthState = state;
   res.redirect(spotify.authorizeUrl(state, { showDialog: req.query.switch === '1' }));
 });
 
 app.get('/callback', strictLimit(), async (req, res, next) => {
+  if (!config.spotifyLogin) return res.redirect('/start');
   try {
     const { code, state, error } = req.query;
     const expected = req.session.oauthState;
@@ -136,9 +230,19 @@ app.get('/callback', strictLimit(), async (req, res, next) => {
       return render(req, res, 'Login failed', views.message('Login failed', 'That login link expired or was invalid. Please try again.'), 400);
     }
     const token = await spotify.exchangeCode(String(code));
-    const profile = await spotify.getMe(token.access_token);
+    let profile;
+    try {
+      profile = await spotify.getMe(token.access_token);
+    } catch (err) {
+      // In development mode Spotify lets anyone through its login screen, then answers 403
+      // for accounts that aren't on the app's User Management list.
+      if (err.status !== 403) throw err;
+      console.warn('Spotify login refused (403): account is probably not on the User Management list.');
+      return render(req, res, 'Closed test', views.message('SameTune is in a closed test',
+        'Right now only a few invited Spotify accounts can log in. If you\'d like to join, ask the person who runs SameTune to add your Spotify account. If they already did, check that they used the email address of the Spotify account you logged in with.'), 403);
+    }
     if (isBanned(profile.spotify_id)) {
-      return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use Soundmate.'), 403);
+      return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use SameTune.'), 403);
     }
     const top = await spotify.getTopArtists(token.access_token);
     const user = users.upsertSpotifyUser(profile, top);
@@ -163,7 +267,7 @@ app.post('/confirm', requireUser, (req, res) => {
   // Not their account: forget the unconfirmed profile and let them pick another Spotify login
   if (!req.user.confirmed) users.deleteUser(req.user.id);
   req.session = null;
-  res.redirect(config.devFakeLogin && !config.spotifyConfigured ? '/dev/login' : '/login?switch=1');
+  res.redirect(config.spotifyLogin ? '/login?switch=1' : config.devFakeLogin ? '/dev/login' : '/start');
 });
 
 app.post('/logout', (req, res) => {
@@ -177,9 +281,10 @@ const ZODIAC_KEYS = new Set(ZODIAC.map(([k]) => k));
 const LISTEN_KEYS = new Set(LISTEN_TIMES.map(([k]) => k));
 const ARTIST_ID = /^[A-Za-z0-9-]{1,40}$/;
 
-function readProfileForm(body, user) {
+function readProfileForm(body, user, artists) {
   const year = new Date().getFullYear();
   const errors = [];
+  if (artists.length < MIN_ARTISTS) errors.push(`Please add at least ${MIN_ARTISTS} artists you listen to a lot.`);
   const values = {
     city: String(body.city || '').trim().replace(/\s+/g, ' ').slice(0, 80),
     country: String(body.country || ''),
@@ -192,6 +297,9 @@ function readProfileForm(body, user) {
     email: String(body.email || '').trim().slice(0, 200),
     notify_email: body.notify_email === 'on',
   };
+  // Optional top genres from Spotify Wrapped: only names from our list, at most 5
+  values.genres = [...new Set([].concat(body.genre || []).map(String).filter((g) => GENRE_SET.has(g)))];
+  if (values.genres.length > MAX_GENRES) errors.push(`Please choose at most ${MAX_GENRES} genres.`);
 
   if (!values.city || !cityKey(values.city)) errors.push('Please enter the closest big city to where you live.');
   if (!COUNTRY_NAME[values.country]) errors.push('Please choose the country you live in.');
@@ -199,7 +307,7 @@ function readProfileForm(body, user) {
   values.spotify_country = user.spotify_country_verified ? user.spotify_country : String(body.spotify_country || '');
   if (!COUNTRY_NAME[values.spotify_country]) errors.push('Please choose the country of your Spotify account.');
   if (!(values.birth_year >= year - 100 && values.birth_year <= year - config.minAge)) {
-    errors.push(`You need to be at least ${config.minAge} to use Soundmate.`);
+    errors.push(`You need to be at least ${config.minAge} to use SameTune.`);
   }
   if (!ZODIAC_KEYS.has(values.zodiac)) errors.push('Please choose your star sign.');
   if (!LISTEN_KEYS.has(values.listen_time)) errors.push('Please choose when you usually listen.');
@@ -212,7 +320,7 @@ function readProfileForm(body, user) {
   }
 
   // Favourite artist: one of their own top artists, or one picked via search
-  const fav = readArtist(user, values.fav_artist, values.fav_artist_name);
+  const fav = readArtist(user, values.fav_artist, values.fav_artist_name, artists);
   if (!fav) errors.push('Please choose your favourite artist.');
 
   // "Someone I describe": the twin profile (star sign and "since" may be "any")
@@ -234,7 +342,7 @@ function readProfileForm(body, user) {
     zodiac: ZODIAC_KEYS.has(values.twin_zodiac) ? values.twin_zodiac : null,
     listen_time: LISTEN_KEYS.has(values.twin_listen_time) ? values.twin_listen_time : null,
     since_year: values.twin_since_year,
-    artist: readArtist(user, values.twin_artist, values.twin_artist_name),
+    artist: readArtist(user, values.twin_artist, values.twin_artist_name, artists),
   };
   const validAge = (a) => a >= config.minAge && a <= 100;
   if (!twin.country) errors.push('Your twin: please choose the country of their Spotify account.');
@@ -247,16 +355,34 @@ function readProfileForm(body, user) {
   return {
     values,
     errors,
-    profile: { ...values, city_key: cityKey(values.city), email: values.email || null, fav, twin },
+    profile: { ...values, city_key: cityKey(values.city), email: values.email || null, fav, twin, artists },
   };
 }
 
 // An artist is either one of the user's own (name looked up) or one picked via search
-function readArtist(user, id, name) {
+function readArtist(user, id, name, artists = []) {
   if (!ARTIST_ID.test(id)) return null;
+  const picked = artists.find((a) => a.id === id);
+  if (picked) return picked;
   const known = users.getArtistName(user.id, id);
   if (known) return { id, name: known };
   return name ? { id, name } : null;
+}
+
+const MIN_ARTISTS = 3;
+const MAX_ARTISTS = 50;
+
+// The "Artists you listen to most" list: ids from the form, names from our own records or Spotify
+// (never from the browser, because other people see these names).
+async function readArtistList(body, user) {
+  const ids = [...new Set([].concat(body.artist || []).map(String).filter((id) => ARTIST_ID.test(id)))].slice(0, MAX_ARTISTS);
+  const mine = new Map(users.getTopArtists(user.id).map((a) => [a.id, a.name]));
+  const unknown = ids.filter((id) => !mine.has(id));
+  let found = [];
+  if (unknown.length && config.spotifyConfigured) found = await spotify.artistNames(unknown);
+  else if (unknown.length && config.devFakeLogin) found = unknown.map((id) => FAKE_ARTISTS.find((a) => a.id === id)).filter(Boolean);
+  const names = new Map([...mine, ...found.map((a) => [a.id, a.name])]);
+  return ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id) }));
 }
 
 app.get('/profile', requireConfirmed, (req, res) => {
@@ -266,10 +392,16 @@ app.get('/profile', requireConfirmed, (req, res) => {
   render(req, res, 'Profile', views.profileForm({ user: u, topArtists: users.getTopArtists(u.id), values, favName }));
 });
 
-app.post('/profile', requireConfirmed, strictLimit(), (req, res) => {
-  const { values, errors, profile } = readProfileForm(req.body, req.user);
+app.post('/profile', requireConfirmed, strictLimit(), async (req, res, next) => {
+  let artists;
+  try {
+    artists = await readArtistList(req.body, req.user);
+  } catch (err) {
+    return next(err);
+  }
+  const { values, errors, profile } = readProfileForm(req.body, req.user, artists);
   if (errors.length) {
-    return render(req, res, 'Profile', views.profileForm({ user: req.user, topArtists: users.getTopArtists(req.user.id), values, errors }), 400);
+    return render(req, res, 'Profile', views.profileForm({ user: req.user, topArtists: artists, values, errors }), 400);
   }
   users.saveProfile(req.user.id, profile);
   users.acceptTerms(req.user.id);
@@ -278,7 +410,7 @@ app.post('/profile', requireConfirmed, strictLimit(), (req, res) => {
   const linkPending = saved.email === req.user.email && saved.email_token_expires > Date.now();
   if (needsConfirmation(saved) && !linkPending) {
     sendConfirmation(saved);
-    req.session.flash = `We sent a confirmation link to ${saved.email}. Click it to start getting emails.`;
+    req.session.flash = `We sent a confirmation link to ${saved.email}. Click it to confirm your address.`;
   }
   queueMatching(req.user.id); // runs right after this response, so saving stays fast
   res.redirect('/matches');
@@ -299,7 +431,7 @@ app.get('/verify-email', strictLimit(), (req, res) => {
       'Confirmation links expire after 48 hours. Log in and use "Send the link again" on your profile.'), 400);
   }
   render(req, res, 'Email confirmed', views.message('Email confirmed 🎉',
-    'You\'ll now get a short summary email when there are new matches.', { href: '/matches', label: 'See my matches' }));
+    'You can now log in with an email link. If you turned on emails, you\'ll also get a short summary when there are new matches.', { href: '/matches', label: 'See my matches' }));
 });
 
 app.post('/account/delete', requireUser, (req, res) => {
@@ -463,6 +595,6 @@ app.use((err, req, res, _next) => {
 });
 
 app.listen(config.port, config.host, () => {
-  console.log(`Soundmate running at ${config.baseUrl}`);
+  console.log(`SameTune running at ${config.baseUrl}`);
   if (!config.spotifyConfigured) console.log('Spotify is not configured yet: see README.md');
 });

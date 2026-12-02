@@ -68,6 +68,9 @@ const TWIN_COLUMNS = {
   email_verified: 'INTEGER NOT NULL DEFAULT 0', // clicked the confirmation link
   email_token_hash: 'TEXT',      // SHA-256 of the confirmation link token (the token itself is never stored)
   email_token_expires: 'INTEGER', // ms since epoch
+  login_token_hash: 'TEXT',      // SHA-256 of an emailed login link token (single use)
+  login_token_expires: 'INTEGER', // ms since epoch
+  genres: 'TEXT', // up to 5 top genres (Spotify's names, from Wrapped), comma-separated; NULL = none given
 };
 const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
 for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
@@ -76,6 +79,7 @@ for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
 // The twin profile and Spotify country are now required: older profiles must be filled in again
 if (userColumns.size && !userColumns.has('spotify_country')) db.exec('UPDATE users SET complete = 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_users_twin_artist ON users(twin_artist_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)');
 
 // Older versions stored the scores differently: drop them (matches are rebuilt on the next save/login).
 const matchColumns = new Set(db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name));

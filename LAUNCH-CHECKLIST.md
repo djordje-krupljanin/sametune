@@ -1,4 +1,4 @@
-# Soundmate: things to think about before going public
+# SameTune: things to think about before going public
 
 A list of problems and hurdles to go through before inviting strangers.
 Tick things off as you go.
@@ -10,31 +10,54 @@ Tick things off as you go.
 
 ## 1. Spotify (the biggest hurdle)
 
-- [ ] 🔴 **User limit in development mode.** New Spotify apps only allow a handful of accounts that you add
-      by hand in the dashboard. Everyone else gets an error at login.
-      → Decide: launch only for a small invited group, or apply for *extended quota*.
-- [ ] 🔴 **Extended quota may not be approved.** Since 2025 Spotify mostly gives it to registered
-      businesses with many users. A non-commercial hobby project may be rejected.
-      → Read the current requirements in the dashboard *before* spending money on hosting.
-      → Plan B: let people prove their username another way, e.g. a public playlist named with a code.
-        This means they type their artists themselves. Check that the Spotify API still allows it.
+Since February 2026 Spotify's *development mode* (where every new app starts) is much stricter. See the
+[migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
+and [changelog](https://developer.spotify.com/documentation/web-api/references/changes/february-2026).
+Checked on 2 December 2026:
+
+| Rule | What it means for SameTune |
+|---|---|
+| "Log in with Spotify" for max **5 users**, added by hand under **User Management** | Not used by default. People sign up with the playlist check instead, which has no user limit |
+| `GET /users/{id}` and `GET /users/{id}/playlists` removed | That's why people paste the playlist link instead of just typing their username |
+| `GET /playlists/{id}` still available | The playlist check uses it, with the app's own credentials |
+| The app owner needs **Spotify Premium** | If your Premium lapses, the playlist check and artist search stop working for everyone |
+| `GET /me` no longer returns `email` or `country` | Handled: people type their email (and confirm it) and pick their Spotify country in the form |
+| Search returns at most 10 results | Fine: artist search asks for 8 |
+| Extended quota (no user limit) is in practice only for businesses (reportedly ~250k monthly users) | A hobby project will very likely be rejected |
+
+- [x] 🔴 **The 5-user limit.** ✅ Done: people prove their Spotify username with a playlist named with a code
+      (`/start`), log in again the same way or with an email link, and pick their artists themselves.
+      "Log in with Spotify" is still in the code, off unless `SPOTIFY_LOGIN=1`.
+- [ ] 🔴 **Test the playlist check for real** with a few friends, on phone and computer: creating the playlist,
+      Share → Copy link, pasting it. Check that a brand-new playlist is public by default, and that
+      Spotify still sends the playlist's owner (`GET /playlists/{id}`).
+- [ ] 🟡 **Taste is self-reported now.** Nobody can prove which artists they really listen to. Someone who lies
+      mainly gets worse matches, so this is low risk. If it becomes a problem: let people add their real
+      top artists from the Spotify data export (spotify.com → Account → Privacy), or from Last.fm.
+- [ ] 🟡 **Someone could verify a throwaway Spotify account.** Same as "fake profiles" under Safety: a
+      verified username proves the account is theirs, not who the person is.
+      → Don't spread users over several Client IDs to get around Spotify limits: they share one quota and it's
+        likely against Spotify's terms.
+- [ ] 🔴 **Spotify Premium on the owner account.** Keep it paid: without it the playlist check and artist search stop.
 - [ ] 🔴 **Spotify's Developer Terms and Policy.** Read them with this exact use case in mind:
       showing one user's listening data to *other* users, matching people, and storing data.
       → Look specifically at rules on sharing user data, how long you may keep it, and which kinds of apps are allowed.
 - [ ] 🔴 **Branding rules.** You may not use the Spotify logo or name in a way that looks official.
-      The "Log in with Spotify" button has its own design rules.
+      The "Log in with Spotify" button (only shown with `SPOTIFY_LOGIN=1`) has its own design rules.
       → Keep "Not affiliated with Spotify" in the footer and check the button against Spotify's design guidelines.
-- [ ] 🟡 **Spotify can change or remove API features.** They removed several in late 2024. If top artists
-      or the account country disappear, matching breaks.
-      → Follow the Spotify developer blog/changelog. Fewer features used = less risk.
-- [ ] 🟡 **Account country may not be provided.** Not every app gets the `country` field from Spotify.
-      Then users pick it themselves and can enter anything.
+- [ ] 🟡 **Spotify can change or remove API features.** They did so in late 2024 and again in February 2026.
+      If reading a playlist (`GET /playlists/{id}`) or search disappears, sign-up or the artist picker breaks.
+      → Follow the Spotify developer changelog. Fewer features used = less risk.
+- [x] 🟡 **Account country isn't provided** (removed in February 2026). ✅ Handled: users pick it themselves,
+      so they can enter anything.
+- [x] 🟢 **Accounts not on the User Management list** ✅ get a clear "closed test" page instead of a generic error.
 - [ ] 🟡 **Top artists get out of date.** They're only refreshed when someone logs in again.
       Inactive users keep old taste data.
       → See "stale profiles" under Product.
-- [ ] 🟢 **Users can revoke access** at spotify.com → Account → Apps. Soundmate doesn't notice that.
+- [ ] 🟢 **Users can revoke access** at spotify.com → Account → Apps. SameTune doesn't notice that.
       Their profile stays until they delete it.
-- [ ] 🟢 **Spotify rate limits.** A big rush of logins (e.g. after going viral) can get temporarily blocked by Spotify.
+- [ ] 🟢 **Spotify rate limits.** All your development-mode apps share one quota. A big rush of logins can get
+      temporarily blocked by Spotify (429 errors).
 
 ## 2. Safety (people meeting strangers)
 
@@ -85,15 +108,11 @@ Tick things off as you go.
       → E.g. delete profiles after 12 months without a login (with an email warning first).
 - [ ] 🟢 **Cookies:** only one login cookie is used, which normally doesn't need a cookie banner.
       Keep it that way (no analytics or tracking scripts).
-- [ ] 🔴 **The name "Soundmate".** Checked on 2 December 2026:
-      - **Already in use:** Soundmate Ltd. makes "Soundmate" controller apps for audio devices (App Store, Google Play),
-        there's a social app called "Soundmate-Live", and an older student project "SoundMates" that also matched
-        people via Spotify. A US trademark "SOUND-MATE" (Bosch, audio equipment) seems still active.
-      - **Domains:** soundmate.com and soundmate.app are taken; soundmate.org looked free; .io, .eu and .dk unknown.
-      → For a small non-commercial project this is probably OK, but the social app is close enough to cause confusion.
-        Consider a more distinctive name before you print anything or grow, and check the EU trademark database
-        (euipo.europa.eu, "eSearch plus") and your own country's register.
-
+- [ ] 🟡 **The name "SameTune".** Renamed from "Soundmate" on 3 December 2026, because that name was taken
+      (Soundmate Ltd. audio apps, a "Soundmate-Live" social app, a "SOUND-MATE" US trademark).
+      A quick web search found nothing called "SameTune" (app, music service or trademark).
+      → Before you print anything or buy a domain: check sametune.com / .app / .org, the app stores, the EU trademark
+        database (euipo.europa.eu, "eSearch plus") and your own country's register.
 ## 4. Product (will people actually find a twin?)
 
 - [ ] 🔴 **Empty start ("cold start").** With few users, almost nobody gets a match, and people who see
@@ -154,7 +173,7 @@ Tick things off as you go.
 
 - [ ] 🟡 **How will people find it?** It only works with many users in the same places.
       Plan where you announce it: friends, communities, a subreddit, local music groups, social media.
-- [ ] 🟢 **Easy sharing:** a "share Soundmate" link or image after sign-up ("I just joined to find my music twin").
+- [ ] 🟢 **Easy sharing:** a "share SameTune" link or image after sign-up ("I just joined to find my music twin").
 
 ---
 

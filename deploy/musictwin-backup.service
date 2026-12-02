@@ -1,5 +1,5 @@
 [Unit]
-Description=Soundmate nightly database backup
+Description=SameTune nightly database backup
 
 [Service]
 Type=oneshot

@@ -15,6 +15,8 @@ const PLACES = [
   ['London', 'GB'], ['Amsterdam', 'NL'], ['Stockholm', 'SE'],
 ];
 const COUNTRIES = ['DK', 'DE', 'GB', 'NL', 'SE'];
+// A small pool, so fake users share genres often enough to see it in the match reasons
+const SEED_GENRES = ['indie pop', 'alternative rock', 'hip hop', 'electronic', 'art pop', 'r&b', 'shoegaze', 'techno'];
 const HANDLES = ['luna', 'max', 'freja', 'noah', 'ida', 'oscar', 'alma', 'emil', 'clara', 'felix', 'nora', 'leo'];
 
 const ids = [];
@@ -37,6 +39,8 @@ for (let i = 0; i < count; i++) {
     since_year: 2012 + Math.floor(rand() * 9),
     email: null,
     notify_email: false,
+    // Two thirds give 1-5 top genres, the rest none (genres are optional)
+    genres: rand() < 0.67 ? [...new Set(Array.from({ length: 1 + Math.floor(rand() * 5) }, () => pick(SEED_GENRES)))] : [],
     fav: top[Math.floor(rand() * 3)],
     twin: {
       country: pick(COUNTRIES),
