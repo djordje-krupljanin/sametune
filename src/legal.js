@@ -70,7 +70,7 @@ export function privacy() {
     <p><strong>Before you save</strong>: you can see your possible matches without an account. What you entered is then
       only used to calculate them, and isn't stored. When you save your profile with your email, it waits with the
       login email for up to 30 minutes and is stored once you use the link or code. If you don't, it's deleted.</p>
-    <p><strong>From you</strong>: your email address, your artists, up to 5 top genres (optional), the closest big city to
+    <p><strong>From you</strong>: your email address, your artists, 1 to 5 top genres, the closest big city to
       where you live (and its country), birth year, star sign, when you usually listen, since when you use Spotify, your
       favourite artist, and the soulmate you describe (optional). Your email address is how you log in, and where match
       emails go if you turn them on.</p>
