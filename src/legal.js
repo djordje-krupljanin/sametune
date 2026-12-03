@@ -219,7 +219,7 @@ export function faq() {
     <h2>Your account</h2>
     ${q('Which fields do I have to fill in?', `<p>The ones with a <strong>*</strong>: your city, birth year, star sign,
       top genres and at least 3 artists. Everything else is optional, but the more you fill in, the more accurate your
-      soulmate. Describing a soulmate is optional too; if you do, their city, age, star sign and top genres are
+      soulmate. Describing a soulmate is optional too; if you do, their city, age and star sign are
       needed.</p>`)}
     ${q('Do I need an account?', `<p>Not to look around. <a href="/start">Fill in your profile</a> (your Wrapped screenshots
       do most of it) and you see your possible matches right away. Nothing is stored. To keep your profile, be found by

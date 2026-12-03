@@ -43,7 +43,7 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
      from your Spotify Wrapped (searched among Spotify's ~6,300 genre names) and at least 3 artists.
      Optional: listening time, on Spotify since, favourite artist. Empty optional fields earn no points.
    - **Your soulmate** (optional as a whole): the person you'd love to find. Once someone starts it,
-     city, age, star sign and 1 to 5 top genres are needed; listening time, on Spotify since and an
+     city, age and star sign are needed; 1 to 5 top genres, listening time, on Spotify since and an
      artist both of you listen to stay optional ("any"). Leaving it all empty turns the
      "someone I describe" search off. Each * explains itself on hover or tap.
 7. **Both searches run** for every pair:

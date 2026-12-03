@@ -2,7 +2,7 @@
 //
 //   scorePair   → "someone like me": all about music taste. Compared with my own profile.
 //   scoreWanted → "someone I describe": compared with the soulmate I described (optional; once started,
-//                 city, age, star sign and top genres are needed, the rest is optional "any")
+//                 city, age and star sign are needed, the rest is optional "any")
 //
 // "Someone like me" (out of 100):
 //   Music ................. up to 80

@@ -351,7 +351,8 @@ const readGenres = (raw) => [...new Set([].concat(raw || []).map((g) => String(g
 
 // Needed for matching (marked with * on the form): city, birth year, star sign, top genres and at least
 // 3 artists. Everything else is optional. The soulmate is optional as a whole, but once someone starts
-// describing one, its city, age, star sign and top genres are needed too.
+// describing one, its city, age and star sign are needed too (their genres are optional: the Audio Twin
+// screenshot has none).
 function readProfileForm(body, user, artists) {
   const year = new Date().getFullYear();
   const errors = [];
@@ -432,7 +433,6 @@ function readProfileForm(body, user, artists) {
     if (!values.twin_city_label) errors.push('Your soulmate: please pick a city.');
     if (twin.age_min === null && twin.age_max === null) errors.push('Your soulmate: please choose an age.');
     if (!twin.zodiac) errors.push('Your soulmate: please choose a star sign.');
-    if (!twin.genres.length) errors.push('Your soulmate: please add at least one top genre.');
   }
 
   return {
