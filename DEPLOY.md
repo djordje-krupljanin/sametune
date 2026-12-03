@@ -107,7 +107,7 @@ Only if you turn on `SPOTIFY_LOGIN=1` ("Log in with Spotify"):
 
 ## 6. Email (required)
 
-People sign up and log in with an email link, so the site needs to send email. Without SMTP settings the
+People sign up and log in with an emailed link or code, so the site needs to send email. Without SMTP settings the
 links only go to the server log (fine for testing on your own computer, not for real users).
 
 1. Create a free account at an email service, e.g. [Brevo](https://www.brevo.com) or [Resend](https://resend.com).
@@ -201,7 +201,7 @@ systemctl start sametune
 | No padlock / HTTPS error | Does the domain point to the server (`ping sametune.app`)? Then `journalctl -u caddy -n 50` |
 | "We couldn't open that playlist" | The playlist must be public: in Spotify, ⋯ → Make public (or Add to profile) |
 | Every playlist check fails, or artist search finds nothing | `sametune logs`. Check `SPOTIFY_CLIENT_ID`/`SECRET`, and that your Spotify Premium is active |
-| No login link arrives by email | Links only go to addresses confirmed on the profile. Check the SMTP settings (`sametune digest`) |
+| No login email arrives | Check the spam folder. Check the SMTP settings (`sametune digest`) |
 | With `SPOTIFY_LOGIN=1`: "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://sametune.app/callback` |
 | With `SPOTIFY_LOGIN=1`: "SameTune is in a closed test" | In development mode they must be added under User Management (max 5) |
 | No emails arrive | `sametune digest` and look for errors. Check the SMTP settings and the domain verification |

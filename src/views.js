@@ -85,7 +85,7 @@ export function home({ devLogin, user = null }) {
   </section>
   <h2 id="how">How it works</h2>
   <section class="steps four">
-    <div><span>1</span><h3>Sign up with your email</h3><p>We send you a link to confirm it. No password to remember.</p></div>
+    <div><span>1</span><h3>Sign up with your email</h3><p>We email you a link and a code to confirm it. No password to remember.</p></div>
     <div><span>2</span><h3>Connect your Spotify</h3><p>Create a playlist with a name we give you. It proves the account is yours, so nobody can pretend to be you.</p></div>
     <div><span>3</span><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you, and, if you like, the soulmate you'd love to find.</p></div>
     <div><span>4</span><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div>
@@ -99,26 +99,37 @@ export function emailLogin({ mode = 'login', email = '', error = null } = {}) {
   <section class="card narrow">
     <h1>${signup ? 'Create your account' : 'Log in'}</h1>
     <p class="muted">${signup
-      ? 'Enter your email address. We\'ll send you a link: opening it confirms the address and creates your account. No password needed.'
-      : 'Enter the email address of your account and we\'ll send you a link to log in. No password needed.'}</p>
+      ? 'Enter your email address. We\'ll email you a link and a 6-digit code: either one confirms the address and creates your account. No password needed.'
+      : 'Enter the email address of your account and we\'ll email you a link and a 6-digit code to log in. No password needed.'}</p>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
     <form method="post" action="/login" class="paste-form">
       <input type="hidden" name="mode" value="${signup ? 'signup' : 'login'}">
       <input type="email" name="email" value="${h(email)}" required maxlength="200" autocomplete="email"
         placeholder="you@example.com" aria-label="Email address">
-      <button class="btn">Send me a link</button>
+      <button class="btn">Send me a login email</button>
     </form>
     ${signup ? '<p class="muted small">Your email is only used to log in and, if you want, to tell you about matches. It\'s never shown to anyone. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>' : ''}
     <p class="small">${signup ? 'Already have an account? <a href="/login">Log in</a>' : 'New here? <a href="/signup">Create an account</a>'}</p>
   </section>`;
 }
 
-export function checkInbox(email) {
+// After asking for an email: open the link on the device reading the email, or type its code here
+export function checkInbox(email, { error = null } = {}) {
   return `
   <section class="card narrow">
     <h1>Check your inbox</h1>
-    <p>We sent a link to <strong>${h(email)}</strong>. Open it within 30 minutes to continue.</p>
-    <p class="muted">Nothing there? Look in your spam folder, or <a href="/login">try again</a> in a minute.</p>
+    <p>We sent an email to <strong>${h(email)}</strong>.</p>
+    <p><strong>Reading it on this device?</strong> Just open the link in it.</p>
+    <p><strong>Reading it on another device, like your phone?</strong> Type the 6-digit code from the email here:</p>
+    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+    <form method="post" action="/login/code" class="paste-form">
+      <input type="hidden" name="email" value="${h(email)}">
+      <input name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code"
+        placeholder="123456" aria-label="6-digit code">
+      <button class="btn">Log in</button>
+    </form>
+    <p class="muted small">The link and the code work once, for 30 minutes. Nothing there? Look in your spam folder,
+      or <a href="/login">ask for a new one</a> in a minute.</p>
   </section>`;
 }
 

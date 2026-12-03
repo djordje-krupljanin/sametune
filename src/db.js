@@ -70,6 +70,8 @@ const TWIN_COLUMNS = {
   login_token_hash: 'TEXT',      // SHA-256 of an emailed login link token (single use)
   login_token_expires: 'INTEGER', // ms since epoch
   genres: 'TEXT', // up to 5 top genres (Spotify's names, from Wrapped), comma-separated; NULL = none given
+  verify_code: 'TEXT',        // the playlist code: kept with the account so it's the same on every device
+  verify_expires: 'INTEGER',  // ms since epoch
 };
 const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
 for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
@@ -123,6 +125,10 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_email_links_email ON email_links(email COLLATE NOCASE);
 `);
+// Each email also has a 6-digit code for logging in on another device than the one reading the email
+const linkColumns = new Set(db.prepare('PRAGMA table_info(email_links)').all().map((c) => c.name));
+if (!linkColumns.has('code_hash')) db.exec('ALTER TABLE email_links ADD COLUMN code_hash TEXT');
+if (!linkColumns.has('tries')) db.exec('ALTER TABLE email_links ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
 
 // Older versions stored the scores differently: drop them (matches are rebuilt on the next save/login).
 const matchColumns = new Set(db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name));

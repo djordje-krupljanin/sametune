@@ -1,14 +1,18 @@
-// Sign up and log in with an email link (no passwords).
-// Someone enters their email address and gets a single-use link. Opening it logs them in to the account
-// with that confirmed address, or creates the account if there is none yet. So the address is always
-// confirmed before an account exists, and nobody can sign up with someone else's address.
+// Sign up and log in by email (no passwords).
+// Someone enters their email address and gets an email with a single-use link AND a 6-digit code.
+//  - The link: for reading the email on the same device (tap it, done).
+//  - The code: for reading it on another device, e.g. asked on a laptop, email read on a phone. They type
+//    the code on the laptop, so the laptop gets logged in instead of the phone.
+// Either one logs them in to the account with that confirmed address, or creates the account if there is
+// none yet. So the address is always confirmed before an account exists.
 import crypto from 'node:crypto';
 import { db, tx } from './db.js';
 import { config } from './config.js';
 import { sendRaw } from './notify.js';
 
 const VALID_FOR_MS = 30 * 60 * 1000;
-const RESEND_AFTER_MS = 60 * 1000; // at most one link a minute per address, so nobody can flood an inbox
+const RESEND_AFTER_MS = 60 * 1000; // at most one email a minute per address, so nobody can flood an inbox
+const MAX_CODE_TRIES = 5;          // wrong codes before that email's code stops working
 const hash = (token) => crypto.createHash('sha256').update(token).digest('hex');
 export const normalEmail = (email) => String(email || '').trim().toLowerCase();
 export const looksLikeEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 200;
@@ -16,8 +20,12 @@ export const looksLikeEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email
 const stmt = {
   cleanup: db.prepare('DELETE FROM email_links WHERE expires < ?'),
   recent: db.prepare('SELECT 1 FROM email_links WHERE email = ? AND created > ?'),
-  add: db.prepare('INSERT INTO email_links (token_hash, email, expires, created) VALUES (?, ?, ?, ?)'),
+  add: db.prepare('INSERT INTO email_links (token_hash, email, expires, created, code_hash) VALUES (?, ?, ?, ?, ?)'),
   take: db.prepare('DELETE FROM email_links WHERE token_hash = ? RETURNING email, expires'),
+  // The newest email for this address: only its code counts
+  latest: db.prepare('SELECT token_hash, code_hash, expires, tries FROM email_links WHERE email = ? ORDER BY created DESC LIMIT 1'),
+  wrongCode: db.prepare('UPDATE email_links SET tries = tries + 1 WHERE token_hash = ? RETURNING tries'),
+  dropLink: db.prepare('DELETE FROM email_links WHERE token_hash = ?'),
   forgetLinks: db.prepare('DELETE FROM email_links WHERE email = ?'),
   account: db.prepare('SELECT * FROM users WHERE email = ? COLLATE NOCASE AND email_verified = 1 ORDER BY id LIMIT 1'),
   // Someone may have typed this address into an older account without ever confirming it: it isn't theirs
@@ -25,7 +33,7 @@ const stmt = {
   create: db.prepare('INSERT INTO users (email, email_verified, notify_email) VALUES (?, 1, 1) RETURNING *'),
 };
 
-// Sends a sign-up or login link. The page shown afterwards is the same either way, so nobody can use
+// Sends a sign-up or login email. The page shown afterwards is the same either way, so nobody can use
 // this to find out who has an account.
 export async function sendAccountLink(rawEmail) {
   const email = normalEmail(rawEmail);
@@ -33,19 +41,30 @@ export async function sendAccountLink(rawEmail) {
   stmt.cleanup.run(now);
   if (stmt.recent.get(email, now - RESEND_AFTER_MS)) return;
   const token = crypto.randomBytes(32).toString('base64url');
-  stmt.add.run(hash(token), email, now + VALID_FOR_MS, now);
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  stmt.add.run(hash(token), email, now + VALID_FOR_MS, now, hash(`${email}:${code}`));
   const link = `${config.baseUrl}/login/link?token=${token}`;
   const known = Boolean(stmt.account.get(email));
+  const ignore = known
+    ? 'If you didn\'t ask for this, just ignore this email. Nobody can log in without the link or the code.'
+    : 'If this wasn\'t you, just ignore this email: no account is created.';
   await sendRaw(
     email,
-    known ? 'Your SameTune login link' : 'Confirm your email to create your SameTune account',
-    known
-      ? `Hi!\n\nOpen this link within 30 minutes to log in to SameTune:\n\n${link}\n\n` +
-        `If you didn't ask for this, just ignore this email. Nobody can log in without the link.\n`
-      : `Hi!\n\nSomeone (hopefully you) wants to create a SameTune account with this address.\n` +
-        `Open this link within 30 minutes to confirm it and create your account:\n\n${link}\n\n` +
-        `If this wasn't you, just ignore this email: no account is created.\n`,
+    known ? `Your SameTune login code: ${code}` : `Your SameTune code: ${code}`,
+    `Hi!\n\n${known ? 'Here\'s how to log in to SameTune.' : 'Someone (hopefully you) wants to create a SameTune account with this address.'}\n\n` +
+      `On this device, open this link:\n${link}\n\n` +
+      `On another device (for example your computer), type this code there:\n${code}\n\n` +
+      `Both work once, within 30 minutes.\n\n${ignore}\n`,
   );
+}
+
+// Logs in to the account of a confirmed address, or creates it. Every email for that address stops working.
+function finishLogin(email) {
+  stmt.forgetLinks.run(email);
+  const existing = stmt.account.get(email);
+  if (existing) return { user: existing, created: false };
+  stmt.dropUnconfirmed.run(email);
+  return { user: stmt.create.get(email), created: true };
 }
 
 // Uses up a link. Returns { user, created } or null if the link is wrong or expired.
@@ -54,10 +73,24 @@ export function useAccountLink(token) {
   return tx(() => {
     const row = stmt.take.get(hash(token));
     if (!row || row.expires < Date.now()) return null;
-    stmt.forgetLinks.run(row.email); // older links for the same address stop working too
-    const existing = stmt.account.get(row.email);
-    if (existing) return { user: existing, created: false };
-    stmt.dropUnconfirmed.run(row.email);
-    return { user: stmt.create.get(row.email), created: true };
+    return finishLogin(row.email);
+  });
+}
+
+// Uses the 6-digit code from the newest email to that address. Returns { user, created } or null.
+// 5 wrong codes use it up; together with "one email a minute" that makes guessing hopeless.
+export function useAccountCode(rawEmail, rawCode) {
+  const email = normalEmail(rawEmail);
+  const code = String(rawCode || '').replace(/\D/g, '');
+  if (!looksLikeEmail(email) || code.length !== 6) return null;
+  return tx(() => {
+    const row = stmt.latest.get(email);
+    if (!row?.code_hash || row.expires < Date.now() || row.tries >= MAX_CODE_TRIES) return null;
+    const ok = crypto.timingSafeEqual(Buffer.from(hash(`${email}:${code}`)), Buffer.from(row.code_hash));
+    if (!ok) {
+      if (stmt.wrongCode.get(row.token_hash).tries >= MAX_CODE_TRIES) stmt.dropLink.run(row.token_hash);
+      return null;
+    }
+    return finishLogin(email);
   });
 }

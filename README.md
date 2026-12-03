@@ -143,7 +143,7 @@ DEV_FAKE_LOGIN=0
 
 …and add `https://sametune.app/callback` as a redirect URI in the Spotify dashboard.
 
-Email is needed online: people sign up and log in with an email link. Any SMTP account works (e.g. a free Brevo account or a Gmail
+Email is needed online: people sign up and log in with an emailed link or 6-digit code. Any SMTP account works (e.g. a free Brevo account or a Gmail
 app password); without one, emails are only printed to the server log.
 
 ## Scaling notes
@@ -160,7 +160,7 @@ app password); without one, emails are only printed to the server log.
 ```
 src/server.js     routes and pages
 src/spotify.js    Spotify: playlist check, artist search, optional Spotify login
-src/loginlink.js  log in again with an email link
+src/loginlink.js  sign up and log in with an emailed link or 6-digit code
 src/score.js      the match score (pure function, tested)
 src/matching.js   finding and storing matches
 src/notify.js     emails: daily summary + "it's mutual"

@@ -204,8 +204,9 @@ export function faq() {
 
     <h2>Your account</h2>
     ${q('How do I log in? There\'s no password.', `<p>Right: SameTune has no passwords. Go to <a href="/login">Log in</a>, enter your
-      email address, and open the link we send you. It works once, within 30 minutes. You then stay logged in on that
-      device for about six months, unless you log out.</p>`)}
+      email address, and open the link we send you. Reading the email on another device, like your phone? Then type the
+      6-digit code from the same email on the device you want to log in on. The link and the code work once, within
+      30 minutes. You then stay logged in on that device for about six months, unless you log out.</p>`)}
     ${q('I didn\'t get the email with the link.', `<p>Look in your spam folder first. Links take a minute to arrive, and you can ask
       for a new one at most once a minute. Only the newest link works.</p>`)}
     ${q('Can I change my email address?', `<p>Not in the app yet. Email ${contact()} from your current address and tell us the new one.</p>`)}

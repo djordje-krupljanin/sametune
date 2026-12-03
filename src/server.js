@@ -13,7 +13,7 @@ import { queueMatching, isQueued } from './matching.js';
 import { ban, blockFromMatch, dismissReports, isBanned, openReports, REPORT_REASONS } from './safety.js';
 import { rateLimit } from './ratelimit.js';
 import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
-import { looksLikeEmail, normalEmail, sendAccountLink, useAccountLink } from './loginlink.js';
+import { looksLikeEmail, normalEmail, sendAccountLink, useAccountCode, useAccountLink } from './loginlink.js';
 import { notifyMutual, notifyShared } from './notify.js';
 import { GENRE_SET, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey, cityLabel, findCity, searchCities, searchGenres } from './data.js';
 import { FAKE_ARTISTS, createFakeUser, searchFakeArtists } from './dev.js';
@@ -153,10 +153,27 @@ app.post('/login/link', strictLimit(), (req, res) => {
     return render(req, res, 'Link expired', views.message('This link doesn\'t work anymore',
       'Links work once, for 30 minutes. Ask for a new one.', { href: '/login', label: 'Get a new link' }), 400);
   }
+  loggedIn(req, res, result);
+});
+
+// The 6-digit code from the same email: logs in the device it's typed on (e.g. the laptop, email read on a phone)
+app.post('/login/code', strictLimit(), (req, res) => {
+  const email = normalEmail(req.body.email);
+  const result = useAccountCode(email, req.body.code);
+  if (!result) {
+    return render(req, res, 'Check your inbox', views.checkInbox(email, {
+      error: 'That code doesn\'t work. Check the newest email from us, or ask for a new one. Codes work once, for 30 minutes.',
+    }), 400);
+  }
+  loggedIn(req, res, result);
+});
+
+// After a working link or code: log in on this device
+function loggedIn(req, res, result) {
   req.session = { uid: result.user.id }; // a fresh session for the new login
   if (result.created) req.session.flash = 'Your email is confirmed and your account is created. One more step: connect your Spotify account.';
   res.redirect(nextStep(result.user));
-});
+}
 
 // ---------- Step 2: verify the Spotify account with a playlist (once per account) ----------
 // The person creates a playlist named with a code we show them and pastes its link. Only the owner of a
@@ -164,16 +181,23 @@ app.post('/login/link', strictLimit(), (req, res) => {
 // Works with any number of users: it only uses the app's own Spotify credentials, not a Spotify login.
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L: easy to read and type
-const CODE_VALID_MS = 3 * 60 * 60 * 1000;
+const CODE_VALID_MS = 24 * 60 * 60 * 1000; // a day: time to finish later or on another device
 const playlistName = (code) => `SameTune ${code}`;
 const squash = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-// The same code is kept while someone switches to Spotify and back, so it doesn't change under them
+// The code is kept with the account, so it stays the same while someone switches to Spotify and back,
+// and also when they make the playlist on their phone and finish on their computer
+const verifyStmt = {
+  set: db.prepare('UPDATE users SET verify_code = ?, verify_expires = ? WHERE id = ?'),
+  clear: db.prepare('UPDATE users SET verify_code = NULL, verify_expires = NULL WHERE id = ?'),
+};
 function verifyCode(req) {
-  const v = req.session.verify;
-  if (v && v.expires > Date.now() && /^[A-Z2-9]{6}$/.test(v.code)) return v.code;
+  const { id, verify_code: saved, verify_expires: expires } = req.user;
+  if (saved && expires > Date.now() && /^[A-Z2-9]{6}$/.test(saved)) return saved;
   const code = Array.from(crypto.randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
-  req.session.verify = { code, expires: Date.now() + CODE_VALID_MS };
+  const until = Date.now() + CODE_VALID_MS;
+  verifyStmt.set.run(code, until, id);
+  Object.assign(req.user, { verify_code: code, verify_expires: until });
   return code;
 }
 
@@ -198,7 +222,7 @@ function connectSpotify(req, res, profile, topArtists = null) {
   if (owner && owner.id !== req.user.id && !owner.email_verified && !req.user.complete) {
     const user = users.adoptOldAccount(owner.id, req.user);
     req.session.uid = user.id;
-    req.session.verify = undefined;
+    verifyStmt.clear.run(user.id);
     return user;
   }
   if (owner && owner.id !== req.user.id) {
@@ -207,7 +231,7 @@ function connectSpotify(req, res, profile, topArtists = null) {
     }), 409);
   }
   const user = users.linkSpotify(req.user.id, profile, topArtists);
-  req.session.verify = undefined; // a code works only once
+  verifyStmt.clear.run(req.user.id); // a code works only once
   return user;
 }
 
