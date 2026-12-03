@@ -44,7 +44,7 @@ export function layout({ title, user, unseen = 0, reports = null, body, flash = 
   <link rel="stylesheet" href="/style.css">
   <meta name="theme-color" content="#16061a">
   <link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <header class="top">
