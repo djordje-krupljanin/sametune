@@ -41,7 +41,8 @@ export function layout({ title, user, unseen = 0, reports = null, body, flash = 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${h(title ? `${title} · SameTune` : 'SameTune')}</title>
   <link rel="stylesheet" href="/style.css">
-  <meta name="theme-color" content="#110c11">
+  <meta name="theme-color" content="#16061a">
+  <link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:,">
 </head>
 <body>
@@ -72,24 +73,53 @@ export function home({ devLogin, user = null }) {
     actions = `<a class="btn big" href="/signup">Sign up</a> <a class="btn ghost" href="/login">Log in</a>`;
   }
   return `
-  <h1>Find your musical soulmate</h1>
-  <section class="card intro">
-    <p class="lead-left">Someone who listens to <em>the same tunes</em> as you.</p>
-    <p>SameTune finds people with the same taste in music. Tell us the artists and genres you love and a bit about
-      yourself. We look for <strong>someone like you</strong> and, if you describe one, for <strong>the soulmate you'd love
-      to find</strong>. When someone fits, we let you know.</p>
-    <p>If you both say "I'd like to connect", you each decide whether to share your Spotify username. Nothing else is
-      shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
-    <div class="row">${actions}</div>
-    ${devLogin && !user ? '<p><a class="btn ghost small-btn" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
+  <section class="home-hero">
+    <div class="home-text">
+      <h1>Find your musical soulmate</h1>
+      <p class="lead-left">Someone who listens to the same tunes as you.</p>
+      <p>SameTune finds people with the same taste in music. Tell us the artists and genres you love and a bit about
+        yourself. We look for <strong>someone like you</strong> and, if you describe one, for <strong>the soulmate you'd love
+        to find</strong>. When someone fits, we let you know.</p>
+      <div class="row">${actions}</div>
+      ${devLogin && !user ? '<p><a class="btn ghost small-btn" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
+    </div>
+    ${record()}
   </section>
+  <p class="liner">If you both say "I'd like to connect", you each decide whether to share your Spotify username. Nothing else is
+    shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
   <h2 id="how">How it works</h2>
-  <section class="steps four">
-    <div><span>1</span><h3>Sign up with your email</h3><p>We email you a link and a code. No password needed.</p></div>
-    <div><span>2</span><h3>Connect your Spotify</h3><p>Make a playlist with a name we give you. That proves the account is yours.</p></div>
-    <div><span>3</span><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you and, if you like, the soulmate you'd love to find.</p></div>
-    <div><span>4</span><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div>
-  </section>`;
+  <ol class="tracklist">
+    <li><span>A1</span><div><h3>Sign up with your email</h3><p>We email you a link and a code. No password needed.</p></div></li>
+    <li><span>A2</span><div><h3>Connect your Spotify</h3><p>Make a playlist with a name we give you. That proves the account is yours.</p></div></li>
+    <li><span>B1</span><div><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you and, if you like, the soulmate you'd love to find.</p></div></li>
+    <li><span>B2</span><div><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div></li>
+  </ol>`;
+}
+
+// The spinning record on the welcome page (decoration only)
+function record() {
+  const grooves = [125, 114, 103, 92, 81, 70, 60].map((r) => `<circle cx="185" cy="168" r="${r}"/>`).join('');
+  return `<div class="record" aria-hidden="true">
+      <svg viewBox="0 0 400 330" focusable="false">
+        <defs>
+          <radialGradient id="rec-glow"><stop offset="0" stop-color="#ff2e93" stop-opacity=".45"/><stop offset="1" stop-color="#ff2e93" stop-opacity="0"/></radialGradient>
+          <linearGradient id="rec-label" x1="0" x2="1"><stop offset="0" stop-color="#ff2e93"/><stop offset="1" stop-color="#ff7a3d"/></linearGradient>
+        </defs>
+        <circle cx="185" cy="168" r="165" fill="url(#rec-glow)"/>
+        <g class="spin">
+          <circle cx="185" cy="168" r="135" fill="#0b020d"/>
+          <g fill="none" stroke="#2c0e31" stroke-width="1.2">${grooves}</g>
+          <path d="M185 43 A125 125 0 0 1 300 120" stroke="#ff6fb5" stroke-width="3" fill="none" opacity=".45"/>
+          <circle cx="185" cy="168" r="46" fill="url(#rec-label)"/>
+          <text x="185" y="164" text-anchor="middle">SAME</text>
+          <text x="185" y="182" text-anchor="middle">TUNE</text>
+          <circle cx="185" cy="168" r="4" fill="#16061a"/>
+        </g>
+        <circle cx="350" cy="50" r="18" fill="#3d1840"/><circle cx="350" cy="50" r="7" fill="#ffe4f2"/>
+        <path d="M350 50 L342 190 L290 236" stroke="#ffe4f2" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <rect x="274" y="228" width="26" height="14" rx="3" transform="rotate(-42 287 235)" fill="#ff7a3d"/>
+      </svg>
+    </div>`;
 }
 
 // Sign up and log in: the same email form (the link creates the account if the address is new)
@@ -349,7 +379,7 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
       ${user.terms_accepted_at ? '' : `
       <label class="check agree"><input type="checkbox" name="agree" required${v.agree ? ' checked' : ''}>
-        I'm at least ${config.minAge} years old and I agree to the <a href="/terms" target="_blank">terms</a> and the <a href="/privacy" target="_blank">privacy policy</a>.</label>`}
+        <span>I'm at least ${config.minAge} years old and I agree to the <a href="/terms" target="_blank">terms</a> and the <a href="/privacy" target="_blank">privacy policy</a>.</span></label>`}
       <div class="row">
         <button class="btn big">${user.complete ? 'Save and look for matches' : 'Find my musical soulmate'}</button>
       </div>
