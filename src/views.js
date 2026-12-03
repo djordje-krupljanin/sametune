@@ -32,7 +32,7 @@ export function layout({ title, user, unseen = 0, reports = null, body, flash = 
     nav = `<nav>
         <a href="/#how">How it works</a>
         <a href="/login">Log in</a>
-        <a class="btn small-btn" href="/signup">Sign up</a>
+        <a class="btn small-btn" href="/start">Get started</a>
       </nav>`;
   }
   return `<!doctype html>
@@ -71,7 +71,7 @@ export function home({ devLogin, user = null }) {
   } else if (user) {
     actions = `<a class="btn big" href="/profile">Fill in my profile</a>`;
   } else {
-    actions = `<a class="btn big" href="/signup">Sign up</a> <a class="btn ghost" href="/login">Log in</a>`;
+    actions = `<a class="btn big" href="/start">Find my matches</a> <a class="btn ghost" href="/login">Log in</a>`;
   }
   return `
   <section class="home-hero">
@@ -90,9 +90,9 @@ export function home({ devLogin, user = null }) {
     shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
   <h2 id="how">How it works</h2>
   <ol class="tracklist">
-    <li><span>1</span><div><h3>Sign up with your email</h3><p>We email you a link and a code. No password needed.</p></div></li>
-    <li><span>2</span><div><h3>Add your Wrapped</h3><p>Pick screenshots of your Spotify Wrapped and your Audio Twin. We read your top artists, genre and soulmate from them, right on your phone.</p></div></li>
-    <li><span>3</span><div><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div></li>
+    <li><span>1</span><div><h3>Add your Wrapped</h3><p>Pick two screenshots: your Spotify Wrapped summary and your Audio Twin. We read them right on your phone and fill in your profile.</p></div></li>
+    <li><span>2</span><div><h3>See your matches</h3><p>Right away, no account needed.</p></div></li>
+    <li><span>3</span><div><h3>Save with your email</h3><p>To keep your profile and hear about new matches. We email you a link and a code. No password needed.</p></div></li>
     <li><span>4</span><div><h3>Verify and connect</h3><p>Before you say "I'd like to connect", make a playlist with a name we give you. That proves your Spotify account is yours.</p></div></li>
   </ol>`;
 }
@@ -123,33 +123,28 @@ function record() {
     </div>`;
 }
 
-// Sign up and log in: the same email form (the link creates the account if the address is new)
-export function emailLogin({ mode = 'login', email = '', error = null } = {}) {
-  const signup = mode === 'signup';
+// Log in: enter the email, get a link and a code. (New people start at /start instead.)
+export function emailLogin({ email = '', error = null } = {}) {
   return `
   <section class="card narrow">
-    <h1>${signup ? 'Create your account' : 'Log in'}</h1>
-    <p class="muted">${signup
-      ? 'Enter your email address. We\'ll send you a link and a 6-digit code to create your account. No password needed.'
-      : 'Enter your email address. We\'ll send you a link and a 6-digit code to log in. No password needed.'}</p>
+    <h1>Log in</h1>
+    <p class="muted">Enter your email address. We'll send you a link and a 6-digit code to log in. No password needed.</p>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
     <form method="post" action="/login" class="paste-form">
-      <input type="hidden" name="mode" value="${signup ? 'signup' : 'login'}">
       <input type="email" name="email" value="${h(email)}" required maxlength="200" autocomplete="email"
         placeholder="you@example.com" aria-label="Email address">
       <button class="btn">Send me a login email</button>
     </form>
-    ${signup ? '<p class="muted small">Your email is only used to log in and, if you want, to tell you about matches. Nobody else sees it. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>' : ''}
-    <p class="small">${signup ? 'Already have an account? <a href="/login">Log in</a>' : 'New here? <a href="/signup">Create an account</a>'}</p>
+    <p class="small">New here? <a href="/start">Find your matches</a>, no account needed.</p>
   </section>`;
 }
 
 // After asking for an email: open the link on the device reading the email, or type its code here
-export function checkInbox(email, { error = null } = {}) {
+export function checkInbox(email, { error = null, saving = false } = {}) {
   return `
   <section class="card narrow">
     <h1>Check your inbox</h1>
-    <p>We sent an email to <strong>${h(email)}</strong>.</p>
+    <p>We sent an email to <strong>${h(email)}</strong>.${saving ? ' Your profile is saved as soon as you use the link or code in it.' : ''}</p>
     <p><strong>Reading it on this device?</strong> Open the link in it.</p>
     <p><strong>Reading it on another device, like your phone?</strong> Type the 6-digit code here:</p>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
@@ -157,10 +152,10 @@ export function checkInbox(email, { error = null } = {}) {
       <input type="hidden" name="email" value="${h(email)}">
       <input name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code"
         placeholder="123456" aria-label="6-digit code">
-      <button class="btn">Log in</button>
+      <button class="btn">${saving ? 'Save my profile' : 'Log in'}</button>
     </form>
     <p class="muted small">The link and code work once, for 30 minutes. Nothing there? Check your spam folder,
-      or <a href="/login">ask for a new one</a> in a minute.</p>
+      or ${saving ? 'go back and try again' : '<a href="/login">ask for a new one</a>'} in a minute.</p>
   </section>`;
 }
 
@@ -278,8 +273,10 @@ function artistPicker({ field, topArtists, selected, selectedName, placeholder, 
 // Genres come as an array from the form, or comma-separated from the database
 const genreValues = (g) => (Array.isArray(g) ? g : String(g || '').split(',').filter(Boolean));
 
+// The profile form. user = null: a visitor on /start, who sees their matches first and saves with an email later.
 export function profileForm({ user, topArtists, values, errors = [], favName }) {
   const v = values;
+  const visitor = !user;
   const year = new Date().getFullYear();
   const birthYears = [];
   for (let y = year - config.minAge; y >= year - 100; y--) birthYears.push([y, y]);
@@ -290,12 +287,15 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
   return `
   <section class="card">
-    <h1>${user.complete ? 'Your profiles' : 'Tell us about you'}</h1>
-    <p class="muted">Signed in as <strong>${user.spotify_id ? `@${h(user.spotify_id)}` : h(user.email || '')}</strong>.
-      We look for <strong>someone like you</strong> and, if you describe one, for <strong>your soulmate</strong>.</p>
+    <h1>${visitor ? 'Find your musical soulmate' : user.complete ? 'Your profiles' : 'Tell us about you'}</h1>
+    ${visitor
+      ? `<p class="muted">Start with two screenshots from your Spotify Wrapped, check the form, and see your possible matches
+      right away. No account needed: you only give us your email if you want to save your profile.</p>`
+      : `<p class="muted">Signed in as <strong>${user.spotify_id ? `@${h(user.spotify_id)}` : h(user.email || '')}</strong>.
+      We look for <strong>someone like you</strong> and, if you describe one, for <strong>your soulmate</strong>.</p>`}
     ${errors.length ? `<div class="errors" role="alert"><ul>${errors.map((e) => `<li>${h(e)}</li>`).join('')}</ul></div>` : ''}
     ${wrappedFill()}
-    <form method="post" action="/profile">
+    <form method="post" action="${visitor ? '/start' : '/profile'}">
       <fieldset class="profile-block">
         <legend>1 · About you <span class="muted">(used for "someone like me")</span></legend>
         <div class="form">
@@ -372,24 +372,24 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
       <fieldset class="profile-block">
         <legend>Notifications</legend>
-        <p class="fixed-line">Your email: <strong>${h(user.email || 'none')}</strong> <span class="muted">(your login, never shown to anyone)</span></p>
-        ${user.email && !user.email_verified
+        ${visitor ? '' : `<p class="fixed-line">Your email: <strong>${h(user.email || 'none')}</strong> <span class="muted">(your login, never shown to anyone)</span></p>`}
+        ${user?.email && !user.email_verified
           ? `<p class="email-status">Not confirmed yet: check your inbox (and spam) for our link.
               <button class="link" formaction="/profile/resend-email" formnovalidate>Send the link again</button></p>`
           : ''}
         <label class="check"><input type="checkbox" name="notify_email"${v.notify_email ? ' checked' : ''}> Email me when I get a possible match</label>
-        <small>At most one short summary a day. New matches always show up here too.</small>
+        <small>At most one short summary a day. New matches always show up here too.${visitor ? ' You give us your email when you save your profile.' : ''}</small>
       </fieldset>
 
-      ${user.terms_accepted_at ? '' : `
+      ${user?.terms_accepted_at ? '' : `
       <label class="check agree"><input type="checkbox" name="agree" required${v.agree ? ' checked' : ''}>
         <span>I'm at least ${config.minAge} years old and I agree to the <a href="/terms" target="_blank">terms</a> and the <a href="/privacy" target="_blank">privacy policy</a>.</span></label>`}
       <div class="row">
-        <button class="btn big">${user.complete ? 'Save and look for matches' : 'Find my musical soulmate'}</button>
+        <button class="btn big">${visitor ? 'Show my matches' : user.complete ? 'Save and look for matches' : 'Find my musical soulmate'}</button>
       </div>
     </form>
   </section>
-  ${user.complete ? `
+  ${user?.complete ? `
   <section class="card danger-zone">
     <h2>Delete my account</h2>
     <p>Deletes your profile, artists and matches right away. You can't undo this.</p>
@@ -405,8 +405,8 @@ function wrappedFill() {
   return `
     <section class="wrapped-fill" data-wrapped hidden>
       <h2>Fill this in from Spotify Wrapped</h2>
-      <p>Pick screenshots from your <strong>Spotify Wrapped</strong>. We read them right here on your device: the pictures
-        are never uploaded. Then check what we found below.</p>
+      <p>Pick two screenshots from your <strong>Spotify Wrapped</strong>: your summary and your Audio Twin. We read them
+        right here on your device: the pictures are never uploaded. Then check what we found below.</p>
       <label class="shot">
         <input type="file" accept="image/*" multiple>
         <span class="btn">Pick screenshots</span>
@@ -538,6 +538,71 @@ export function matches({ list, view, counts, searching = false, reportReasons =
               <small>Blocking is permanent, and they aren't told. Reports go to the people running SameTune.</small>
             </form>
           </details>
+        </div>
+      </article>`;
+    }).join('')}
+  </div>`;
+}
+
+// A visitor's possible matches, before they have an account (/start). Nothing is saved yet: the profile
+// comes along as a signed draft in the two forms. No buttons on the cards: connecting needs an account.
+export function preview({ list, draft, email = '', error = null }) {
+  const save = `
+    <section class="card save-box" id="save">
+      <h2>${list.length ? 'Save your profile to keep them' : 'Save your profile'}</h2>
+      <p>Nothing is saved yet. To keep your profile, be found by others and hear about new matches, enter your email.
+        We send you a link and a 6-digit code. No password needed.</p>
+      ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+      <form method="post" action="/start/save" class="paste-form">
+        <input type="hidden" name="draft" value="${h(draft)}">
+        <input type="email" name="email" value="${h(email)}" required maxlength="200" autocomplete="email"
+          placeholder="you@example.com" aria-label="Email address">
+        <button class="btn">Save my profile</button>
+      </form>
+      <p class="muted small">Your email is only used to log in and, if you want, to tell you about matches. Nobody else sees it.</p>
+      <form method="post" action="/start/edit">
+        <input type="hidden" name="draft" value="${h(draft)}">
+        <button class="link">Change my answers</button>
+      </form>
+    </section>`;
+
+  if (!list.length) {
+    return `
+    <h1>Your possible musical soulmates</h1>
+    <section class="card narrow center">
+      <h2>No soulmates here yet</h2>
+      <p>Nobody fits you well enough right now. Save your profile and we'll look again every time someone joins.</p>
+      <p class="muted">Tip: share SameTune with friends. Every new person improves everyone's chances.</p>
+    </section>
+    ${save}`;
+  }
+
+  return `
+  <h1>Your possible musical soulmates</h1>
+  <p class="muted">${list.length} ${list.length === 1 ? 'person fits' : 'people fit'} you right now. Save your profile to say
+    "I'd like to connect" and to hear about new matches.</p>
+  ${save}
+  <div class="matches">
+    ${list.map((m, i) => {
+      const o = m.other;
+      const closest = i === 0 && !m.foundByThem;
+      let title;
+      if (m.foundByThem) title = 'Someone who might like your taste';
+      else if (m.fitsBoth) title = 'Like you, and like the soulmate you described';
+      else if (m.kind === 'like') title = 'A listener just like you';
+      else title = 'Fits the soulmate you described';
+      return `
+      <article class="match${closest ? ' closest' : ''}">
+        <div class="score" style="--p:${m.score}"><span>${m.score}%</span></div>
+        <div class="body">
+          <div class="pills">
+            ${o.confirmed ? '<span class="pill verified">✓ Verified</span>' : '<span class="pill unverified">Not verified yet</span>'}
+            ${closest ? '<span class="pill closest-pill">Your closest soulmate</span>' : ''}
+          </div>
+          <h2>${title}</h2>
+          <p class="muted">${h(`Lives in ${o.city}, ${COUNTRY_NAME[o.country] || o.country}`)} · ${ageOf(o.birth_year)} years old</p>
+          <p class="both-scores">Like you: <strong>${m.like}%</strong> · Fits your description: <strong>${m.desc}%</strong></p>
+          <ul class="reasons">${m.reasons.map((r) => `<li>${h(r)}</li>`).join('')}</ul>
         </div>
       </article>`;
     }).join('')}

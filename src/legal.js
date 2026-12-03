@@ -66,7 +66,10 @@ export function privacy() {
       The login key Spotify gives us is used once and not stored.` : ''}</p>
     <p><strong>Wrapped screenshots</strong>: if you pick screenshots to fill in your profile, they are read on your own
       device and are <strong>never uploaded</strong>. Only what ends up in the form (artist names, genre, city, age and so
-      on) reaches us, when you save it, like anything you type yourself.</p>
+      on) reaches us, like anything you type yourself.</p>
+    <p><strong>Before you save</strong>: you can see your possible matches without an account. What you entered is then
+      only used to calculate them, and isn't stored. When you save your profile with your email, it waits with the
+      login email for up to 30 minutes and is stored once you use the link or code. If you don't, it's deleted.</p>
     <p><strong>From you</strong>: your email address, your artists, up to 5 top genres (optional), the closest big city to
       where you live (and its country), birth year, star sign, when you usually listen, since when you use Spotify, your
       favourite artist, and the soulmate you describe (optional). Your email address is how you log in, and where match
@@ -80,7 +83,7 @@ export function privacy() {
     <h2>3. Why, and on what legal basis</h2>
     <ul>
       <li><strong>Finding and showing matches</strong>, which means comparing your profile with others automatically:
-        your <strong>consent</strong> (GDPR Art. 6(1)(a)), given when you sign up. You can withdraw it at any time by
+        your <strong>consent</strong> (GDPR Art. 6(1)(a)), given when you tick the box on the profile form. You can withdraw it at any time by
         deleting your account.</li>
       <li><strong>Match emails</strong> (a daily summary and "it's mutual"): your <strong>consent</strong>. Only if you turn
         them on. You can turn them off on your profile.</li>
@@ -91,7 +94,8 @@ export function privacy() {
     <h2>4. Who sees what</h2>
     <ul>
       <li><strong>Your matches</strong> see your city and country, your age, what you have in common, the scores, and
-        whether you verified your Spotify account.
+        whether you verified your Spotify account. This includes visitors who are trying SameTune before they save a
+        profile.
         They only see your Spotify username, name and profile link if <em>you</em> choose to share them, and only after
         you both said "I'd like to connect". What your Spotify profile shows depends on your Spotify privacy settings.
         You can stop sharing at any time, but they may already have seen it. There's no chat on SameTune.</li>
@@ -111,7 +115,7 @@ export function privacy() {
     <ul>
       <li>Your profile, artists and matches: until you delete your account. Deleting happens right away.</li>
       <li>Backups: up to ${config.backupKeepDays} days. Then they're overwritten, so deleted data disappears from them too.</li>
-      <li>Login links and codes: 30 minutes.</li>
+      <li>Login links and codes, and a profile waiting to be saved with them: 30 minutes.</li>
       <li>If you never verify your Spotify account, other people stop seeing you after 14 days. Your account stays until
         you delete it.</li>
       <li>Blocks, reports and bans: as long as SameTune runs, linked only to Spotify usernames (or to the account
@@ -211,6 +215,10 @@ export function faq() {
     <p class="muted">Short answers to common questions. Something missing? Email ${contact()}.</p>
 
     <h2>Your account</h2>
+    ${q('Do I need an account?', `<p>Not to look around. <a href="/start">Fill in your profile</a> (your Wrapped screenshots
+      do most of it) and you see your possible matches right away. Nothing is stored. To keep your profile, be found by
+      others and hear about new matches, save it with your email: we send you a link and a 6-digit code, and your profile
+      is saved once you use one of them.</p>`)}
     ${q('How do I log in without a password?', `<p>Go to <a href="/login">Log in</a> and enter your email address. We email you
       a link and a 6-digit code. Reading the email on the same device? Open the link. On another device, like your phone?
       Type the code where you asked for it. Both work once, for 30 minutes. You then stay logged in on that device for
@@ -224,18 +232,19 @@ export function faq() {
     ${q('How do I get a copy of my data?', `<p>Email ${contact()} from your account's address and we'll send it to you.</p>`)}
 
     <h2>Wrapped screenshots</h2>
-    ${q('How does "Fill this in from Spotify Wrapped" work?', `<p>Pick a screenshot of your Wrapped summary (top artists and
-      top genre) and of your Audio Twin. Your device reads the text on them and fills in the form: the summary fills in
-      "About you", the Audio Twin fills in "Your soulmate". Check the result before saving. Artists we couldn't find, you
-      can add with the search.</p>`)}
+    ${q('How does "Fill this in from Spotify Wrapped" work?', `<p>It's the first thing on <a href="/start">Find your
+      matches</a>. Pick two screenshots: your Wrapped summary (top artists and top genre) and your Audio Twin. Your device
+      reads the text on them and fills in the form: the summary fills in "About you", the Audio Twin fills in "Your
+      soulmate". Check the result and add what's missing, like your own city and age. Artists we couldn't find, you can
+      add with the search.</p>`)}
     ${q('Are my screenshots uploaded?', `<p>No. They are read in your browser and never leave your device. The first time,
       your device downloads the text reader (about 8 MB) from SameTune itself.</p>`)}
     ${q('It didn\'t read my screenshot.', `<p>It works with Wrapped in English and German. Use the original screenshot (not
       cropped or filtered). If it still doesn't work, just fill in the form by hand.</p>`)}
 
     <h2>Spotify and the playlist</h2>
-    ${q('When do I have to verify my Spotify account?', `<p>Before you say "I'd like to connect" to a match. You can sign up,
-      fill in your profile and see your matches without it. Verified people get a ✓ and are shown first. If you don't
+    ${q('When do I have to verify my Spotify account?', `<p>Before you say "I'd like to connect" to a match. You can fill in
+      your profile, see your matches and save your profile without it. Verified people get a ✓ and are shown first. If you don't
       verify within 14 days, other people stop seeing you.</p>`)}
     ${q('Why do I have to create a playlist?', `<p>If you and a match both say yes, you can share your Spotify username. So we
       must be sure the Spotify account is really yours, and that nobody can pretend to be you. Only the owner of a Spotify
@@ -258,8 +267,8 @@ export function faq() {
     ${q('How is the match score calculated?', `<p>Shared artists and genres count most. Then where you live, age, when you
       listen, how long you've used Spotify, and star sign. Every match shows the reasons. The exact formula is open
       source: ${source()}.</p>`)}
-    ${q('Who can see my profile?', `<p>Only your matches, and only your city, country, age, what you have in common and the
-      score. Never your email address. Your Spotify username is only shown if <em>you</em> choose to share it, after you
+    ${q('Who can see my profile?', `<p>Only people you match with, and only your city, country, age, what you have in common
+      and the score. That includes visitors who are trying SameTune before they save a profile. Never your email address. Your Spotify username is only shown if <em>you</em> choose to share it, after you
       both said "I'd like to connect". More in the <a href="/privacy">privacy policy</a>.</p>`)}
     ${q('How do I block or report someone?', `<p>Open <strong>Block or report</strong> on their match. Blocking is permanent,
       and they aren't told. You won't see each other again. A report also goes to the people running SameTune.</p>`)}

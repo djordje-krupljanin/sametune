@@ -11,7 +11,7 @@ The software, HTTPS certificates, a small email plan and off-server backups (Clo
 ## 0. Before you start
 
 - [ ] **Spotify Premium on your own account.** Since 2026, Spotify apps in development mode only work while
-      the app owner has Premium. People sign up with a playlist check (no Spotify login), so the 5-user limit
+      the app owner has Premium. People verify their Spotify account with a playlist check (no Spotify login), so the 5-user limit
       of development mode doesn't apply. See the README's "Spotify limits".
 - [ ] **Put the code on GitHub** as a public repository:
       ```bash

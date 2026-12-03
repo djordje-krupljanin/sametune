@@ -9,7 +9,7 @@ import * as spotify from './spotify.js';
 import * as users from './users.js';
 import * as views from './views.js';
 import * as legal from './legal.js';
-import { queueMatching, isQueued } from './matching.js';
+import { queueMatching, isQueued, previewMatches } from './matching.js';
 import { ban, blockFromMatch, dismissReports, isBanned, openReports, REPORT_REASONS, safetyId } from './safety.js';
 import { rateLimit } from './ratelimit.js';
 import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
@@ -114,7 +114,8 @@ function render(req, res, title, body, status = 200) {
   res.status(status).type('html').send(views.layout({ title, user: req.user, unseen, reports, body, flash }));
 }
 
-// Account steps: 1. confirmed email (= the account exists) → 2. profile filled in (screenshots help) → matches.
+// Steps for new people: 1. fill in the profile (Wrapped screenshots help) and see the possible matches, without an
+// account (/start) → 2. save it with an email link or code (that creates the account) → matches.
 // Verifying the Spotify account (playlist check) comes last: it's needed before saying "I'd like to connect",
 // because that can lead to sharing the Spotify username.
 const requireUser = (req, res, next) => (req.user ? next() : res.redirect('/login'));
@@ -137,22 +138,19 @@ app.get('/terms', (req, res) => render(req, res, 'Terms of use', legal.terms()))
 app.get('/about', (req, res) => render(req, res, 'About', legal.about()));
 app.get('/faq', (req, res) => render(req, res, 'FAQ', legal.faq()));
 
-// ---------- Step 1: sign up / log in with an email link (no passwords) ----------
-// The same form does both: the link creates the account if the address is new (see loginlink.js).
+// ---------- Log in with an email link or code (no passwords) ----------
+// The link creates the account if the address is new (see loginlink.js). New people normally start at /start.
 
-const emailPage = (mode) => (req, res) => {
+app.get('/login', (req, res) => {
   if (req.user) return res.redirect(nextStep(req.user));
-  render(req, res, mode === 'signup' ? 'Sign up' : 'Log in', views.emailLogin({ mode }));
-};
-app.get('/signup', emailPage('signup'));
-app.get('/login', emailPage('login'));
+  render(req, res, 'Log in', views.emailLogin());
+});
+app.get('/signup', (req, res) => res.redirect(req.user ? nextStep(req.user) : '/start'));
 
 app.post('/login', strictLimit(), (req, res) => {
-  const mode = req.body.mode === 'signup' ? 'signup' : 'login';
   const email = normalEmail(req.body.email);
   if (!looksLikeEmail(email)) {
-    return render(req, res, mode === 'signup' ? 'Sign up' : 'Log in',
-      views.emailLogin({ mode, email, error: 'That email address doesn\'t look right.' }), 400);
+    return render(req, res, 'Log in', views.emailLogin({ email, error: 'That email address doesn\'t look right.' }), 400);
   }
   // Not awaited, and the same answer for new and known addresses: neither the reply nor its timing
   // tells anyone who has an account
@@ -184,11 +182,28 @@ app.post('/login/code', strictLimit(), (req, res) => {
   loggedIn(req, res, result);
 });
 
-// After a working link or code: log in on this device
+// After a working link or code: log in on this device, and save the profile filled in before, if any
 function loggedIn(req, res, result) {
   req.session = { uid: result.user.id }; // a fresh session for the new login
-  if (result.created) req.session.flash = 'Your account is created. Now tell us about the music you love: your Wrapped screenshots make it quick.';
-  res.redirect(nextStep(result.user));
+  let user = result.user;
+  const draft = result.draft ? safeJson(result.draft) : null;
+  if (draft && !user.complete) {
+    users.saveProfile(user.id, draft);
+    users.acceptTerms(user.id); // agreed to on the form, before seeing the matches
+    queueMatching(user.id);
+    user = users.getUser(user.id);
+    req.session.flash = 'Your profile is saved. We\'ll keep looking for matches and let you know.';
+  } else if (draft) {
+    // Never overwrite an existing profile from an email someone else may have asked for
+    req.session.flash = 'You already have a profile, so we kept it. You can change it on "My profile".';
+  } else if (result.created) {
+    req.session.flash = 'Your account is created. Now tell us about the music you love: your Wrapped screenshots make it quick.';
+  }
+  res.redirect(nextStep(user));
+}
+
+function safeJson(text) {
+  try { return JSON.parse(text); } catch { return null; }
 }
 
 // ---------- Step 2: verify the Spotify account with a playlist (once per account) ----------
@@ -443,6 +458,88 @@ app.get('/profile', requireUser, (req, res) => {
   render(req, res, 'Profile', views.profileForm({ user: u, topArtists: users.getTopArtists(u.id), values, favName }));
 });
 
+// ---------- New visitors: profile first, matches right away, the email only to save ----------
+// Nothing is stored until they save with their email. The filled-in profile travels with the page as a
+// signed "draft" (so nobody can slip in artist names we didn't check), then waits with the login email
+// for up to 30 minutes, and is saved when the link or code is used (see loggedIn above).
+
+const VISITOR = { id: 0, email: null, terms_accepted_at: null };
+const DRAFT_VALID_MS = 6 * 60 * 60 * 1000;
+const draftSig = (payload) => crypto.createHmac('sha256', config.sessionSecret).update(`draft:${payload}`).digest('base64url');
+function signDraft(profile) {
+  const payload = Buffer.from(JSON.stringify({ t: Date.now(), p: profile })).toString('base64url');
+  return `${payload}.${draftSig(payload)}`;
+}
+function readDraft(token) {
+  const [payload, sig] = String(token || '').split('.');
+  if (!payload || !sig) return null;
+  const good = Buffer.from(draftSig(payload));
+  const given = Buffer.from(sig);
+  if (good.length !== given.length || !crypto.timingSafeEqual(good, given)) return null;
+  const data = safeJson(Buffer.from(payload, 'base64url').toString());
+  return data && Date.now() - data.t < DRAFT_VALID_MS ? data.p : null;
+}
+
+const startForm = (req, res, { values, topArtists = [], favName = null, errors = [] }, status = 200) =>
+  render(req, res, 'Find your matches', views.profileForm({ user: null, topArtists, values, favName, errors }), status);
+
+app.get('/start', (req, res) => {
+  if (req.user) return res.redirect(req.user.complete ? '/matches' : '/profile');
+  startForm(req, res, { values: { notify_email: true } });
+});
+
+// The filled-in form: show the possible matches right away, store nothing
+app.post('/start', strictLimit(), async (req, res, next) => {
+  if (req.user) return res.redirect('/profile');
+  let artists;
+  try {
+    artists = await readArtistList(req.body, VISITOR);
+  } catch (err) {
+    return next(err);
+  }
+  const { values, errors, profile } = readProfileForm(req.body, VISITOR, artists);
+  if (errors.length) return startForm(req, res, { values, topArtists: artists, errors }, 400);
+  render(req, res, 'Your possible matches', previewPage(profile));
+});
+
+function previewPage(profile, { email = '', error = null } = {}) {
+  const T = config.threshold;
+  const list = previewMatches(profile).map(({ other, like, mine, theirs }) => {
+    const kind = like.score >= mine.score ? 'like' : 'described';
+    return {
+      other, like: like.score, desc: mine.score, theirDesc: theirs.score, kind,
+      score: Math.max(like.score, mine.score),
+      reasons: kind === 'like' ? like.reasons : mine.reasons,
+      fitsBoth: like.score >= T && mine.score >= T,
+      foundByThem: like.score < T && mine.score < T,
+    };
+  });
+  list.sort((x, y) => (y.other.confirmed - x.other.confirmed) || y.score - x.score || y.theirDesc - x.theirDesc);
+  return views.preview({ list, draft: signDraft(profile), email, error });
+}
+
+// "Edit my answers" on the preview page: the form again, as it was
+app.post('/start/edit', strictLimit(), (req, res) => {
+  const p = readDraft(req.body.draft);
+  if (!p) return res.redirect('/start');
+  startForm(req, res, { values: p, topArtists: p.artists, favName: p.fav?.name });
+});
+
+// "Save my profile": the email with a link and code; the profile is saved once one of them is used
+app.post('/start/save', strictLimit(), (req, res) => {
+  const p = readDraft(req.body.draft);
+  if (!p) {
+    return render(req, res, 'Please try again', views.message('That took a bit too long',
+      'Please fill in your profile again: it only takes a moment with your screenshots.', { href: '/start', label: 'Start again' }), 400);
+  }
+  const email = normalEmail(req.body.email);
+  if (!looksLikeEmail(email)) {
+    return render(req, res, 'Your possible matches', previewPage(p, { email, error: 'That email address doesn\'t look right.' }), 400);
+  }
+  sendAccountLink(email, { draft: JSON.stringify(p) }).catch((err) => console.error('Email link failed:', err.message));
+  render(req, res, 'Check your inbox', views.checkInbox(email, { saving: true }));
+});
+
 app.post('/profile', requireUser, strictLimit(), async (req, res, next) => {
   let artists;
   try {
@@ -609,14 +706,14 @@ app.post('/matches/:id/block', requireUser, strictLimit(), (req, res) => {
   res.redirect('/matches');
 });
 
-// ---------- City and genre suggestions (profile form) ----------
+// ---------- City and genre suggestions (profile form, also for visitors on /start) ----------
 
-app.get('/api/cities', requireUser, searchLimit, (req, res) => res.json(searchCities(String(req.query.q || '').slice(0, 60))));
-app.get('/api/genres', requireUser, searchLimit, (req, res) => res.json(searchGenres(String(req.query.q || '').slice(0, 60))));
+app.get('/api/cities', searchLimit, (req, res) => res.json(searchCities(String(req.query.q || '').slice(0, 60))));
+app.get('/api/genres', searchLimit, (req, res) => res.json(searchGenres(String(req.query.q || '').slice(0, 60))));
 
 // ---------- Artist search (for the artist fields) ----------
 
-app.get('/api/artists', requireUser, searchLimit, async (req, res) => {
+app.get('/api/artists', searchLimit, async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 60);
   if (q.length < 2) return res.json([]);
   try {

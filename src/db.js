@@ -129,6 +129,8 @@ db.exec(`
 const linkColumns = new Set(db.prepare('PRAGMA table_info(email_links)').all().map((c) => c.name));
 if (!linkColumns.has('code_hash')) db.exec('ALTER TABLE email_links ADD COLUMN code_hash TEXT');
 if (!linkColumns.has('tries')) db.exec('ALTER TABLE email_links ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
+// A profile filled in before having an account ("see your matches first"): saved once the link or code is used
+if (!linkColumns.has('draft')) db.exec('ALTER TABLE email_links ADD COLUMN draft TEXT');
 
 // Older versions stored the scores differently: drop them (matches are rebuilt on the next save/login).
 const matchColumns = new Set(db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name));

@@ -57,6 +57,24 @@ const stmt = {
       a_desc_reasons = :a_desc_reasons, b_desc_reasons = :b_desc_reasons
     WHERE id = :id`),
   remove: db.prepare('DELETE FROM matches WHERE id = ?'),
+  // Like "candidates", for a profile that isn't saved yet (its artists come as a JSON list)
+  previewCandidates: db.prepare(`
+    SELECT c.id, SUM(c.n) AS overlap
+    FROM (
+      SELECT ua.user_id AS id, COUNT(*) AS n
+      FROM user_artists ua
+      WHERE ua.artist_id IN (SELECT value FROM json_each(:artists)) OR ua.artist_id = :twin
+      GROUP BY ua.user_id
+      UNION ALL
+      SELECT u.id, 1 FROM users u WHERE u.twin_artist_id IN (SELECT value FROM json_each(:artists))
+    ) c
+    JOIN users u ON u.id = c.id
+    WHERE u.complete = 1
+      AND ABS(u.birth_year - :birth_year) <= 20
+      AND ${SQL_STILL_SHOWN}
+    GROUP BY c.id
+    ORDER BY overlap DESC
+    LIMIT :limit`),
 };
 
 export function loadProfile(id) {
@@ -136,6 +154,38 @@ export function findMatchesFor(userId, { notify = true } = {}) {
     }
   }
   return created;
+}
+
+// ---------- Matches for a profile that isn't saved (yet) ----------
+// New visitors see their possible matches before they have an account. Nothing is stored and nobody is
+// told: the same scoring as findMatchesFor, for a profile as readProfileForm() in server.js makes it.
+export function previewMatches(p) {
+  const me = {
+    id: 0,
+    city: p.city, city_key: p.city_key, country: p.country, birth_year: p.birth_year,
+    zodiac: p.zodiac, listen_time: p.listen_time, since_year: p.since_year,
+    fav_artist_id: p.fav.id, genres: p.genres?.length ? p.genres.join(',') : null,
+    twin_city: p.twin.city, twin_city_key: p.twin.city_key, twin_country: p.twin.country,
+    twin_age_min: p.twin.age_min, twin_age_max: p.twin.age_max, twin_zodiac: p.twin.zodiac,
+    twin_listen_time: p.twin.listen_time, twin_since_year: p.twin.since_year,
+    twin_artist_id: p.twin.artist?.id ?? null, twin_artist_name: p.twin.artist?.name ?? null,
+    // Like a saved profile: the artists plus the favourite
+    artists: new Map([...p.artists.map((a) => [a.id, a.name]), [p.fav.id, p.fav.name]]),
+  };
+  const T = config.threshold;
+  const found = [];
+  for (const { id } of stmt.previewCandidates.all({
+    artists: JSON.stringify([...me.artists.keys()]), twin: me.twin_artist_id,
+    birth_year: me.birth_year, limit: config.candidateLimit,
+  })) {
+    const other = loadProfile(id);
+    if (!agesCompatible(me.birth_year, other.birth_year)) continue;
+    const like = scorePair(me, other);
+    const mine = scoreWanted(me, other);
+    const theirs = scoreWanted(other, me);
+    if (like.score >= T || mine.score >= T || theirs.score >= T) found.push({ other, like, mine, theirs });
+  }
+  return found;
 }
 
 // ---------- Background matching ----------
