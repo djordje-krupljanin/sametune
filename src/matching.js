@@ -10,6 +10,7 @@
 //
 // Scaling: only users who share an artist (or have / want the right soulmate artist) are
 // compared, via indexed lookups, capped at the N with the most overlap.
+import { safetyId } from './safety.js';
 import { db, tx } from './db.js';
 import { config } from './config.js';
 import { scorePair, scoreWanted, agesCompatible } from './score.js';
@@ -35,11 +36,13 @@ const stmt = {
     JOIN users u ON u.id = c.id
     WHERE u.complete = 1
       AND ABS(u.birth_year - :birth_year) <= 20
-      -- never match people who blocked each other
+      -- people who never verified their Spotify account drop out after 14 days
+      AND (u.confirmed = 1 OR u.created_at >= datetime('now', '-14 days'))
+      -- never match people who blocked each other (see safetyId() in safety.js)
       AND NOT EXISTS (
         SELECT 1 FROM blocks b
-        WHERE (b.blocker = :me_spotify AND b.blocked = u.spotify_id)
-           OR (b.blocker = u.spotify_id AND b.blocked = :me_spotify))
+        WHERE (b.blocker = :me_key AND b.blocked = COALESCE(u.spotify_id, 'account:' || u.id))
+           OR (b.blocker = COALESCE(u.spotify_id, 'account:' || u.id) AND b.blocked = :me_key))
     GROUP BY c.id
     ORDER BY overlap DESC
     LIMIT :limit`),
@@ -75,7 +78,7 @@ export function findMatchesFor(userId, { notify = true } = {}) {
   const created = [];
   tx(() => {
     const checked = new Set();
-    for (const { id } of stmt.candidates.all({ me: userId, me_spotify: me.spotify_id, birth_year: me.birth_year, twin: me.twin_artist_id ?? null, limit: config.candidateLimit })) {
+    for (const { id } of stmt.candidates.all({ me: userId, me_key: safetyId(me), birth_year: me.birth_year, twin: me.twin_artist_id ?? null, limit: config.candidateLimit })) {
       checked.add(id);
       const other = loadProfile(id);
       const match = existing.get(id);

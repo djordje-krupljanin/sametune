@@ -64,6 +64,9 @@ export function privacy() {
       link. We only read the playlist's name and owner, nothing else from your account.${config.spotifyLogin ? `
       If you use "Log in with Spotify" instead: also your profile picture and up to 50 of your top artists.
       The login key Spotify gives us is used once and not stored.` : ''}</p>
+    <p><strong>Wrapped screenshots</strong>: if you pick screenshots to fill in your profile, they are read on your own
+      device and are <strong>never uploaded</strong>. Only what ends up in the form (artist names, genre, city, age and so
+      on) reaches us, when you save it, like anything you type yourself.</p>
     <p><strong>From you</strong>: your email address, your artists, up to 5 top genres (optional), the closest big city to
       where you live (and its country), birth year, star sign, when you usually listen, since when you use Spotify, your
       favourite artist, and the soulmate you describe (optional). Your email address is how you log in, and where match
@@ -87,7 +90,8 @@ export function privacy() {
 
     <h2>4. Who sees what</h2>
     <ul>
-      <li><strong>Your matches</strong> see your city and country, your age, what you have in common, and the scores.
+      <li><strong>Your matches</strong> see your city and country, your age, what you have in common, the scores, and
+        whether you verified your Spotify account.
         They only see your Spotify username, name and profile link if <em>you</em> choose to share them, and only after
         you both said "I'd like to connect". What your Spotify profile shows depends on your Spotify privacy settings.
         You can stop sharing at any time, but they may already have seen it. There's no chat on SameTune.</li>
@@ -108,7 +112,10 @@ export function privacy() {
       <li>Your profile, artists and matches: until you delete your account. Deleting happens right away.</li>
       <li>Backups: up to ${config.backupKeepDays} days. Then they're overwritten, so deleted data disappears from them too.</li>
       <li>Login links and codes: 30 minutes.</li>
-      <li>Blocks, reports and bans: as long as SameTune runs, linked only to Spotify usernames. They stay after an account is
+      <li>If you never verify your Spotify account, other people stop seeing you after 14 days. Your account stays until
+        you delete it.</li>
+      <li>Blocks, reports and bans: as long as SameTune runs, linked only to Spotify usernames (or to the account
+        number, for accounts that hadn't verified Spotify yet). They stay after an account is
         deleted, so a blocked or banned person can't just sign up again to reach someone.</li>
     </ul>
 
@@ -216,7 +223,20 @@ export function faq() {
       You can always sign up again later.</p>`)}
     ${q('How do I get a copy of my data?', `<p>Email ${contact()} from your account's address and we'll send it to you.</p>`)}
 
+    <h2>Wrapped screenshots</h2>
+    ${q('How does "Fill this in from Spotify Wrapped" work?', `<p>Pick a screenshot of your Wrapped summary (top artists and
+      top genre) and of your Audio Twin. Your device reads the text on them and fills in the form: the summary fills in
+      "About you", the Audio Twin fills in "Your soulmate". Check the result before saving. Artists we couldn't find, you
+      can add with the search.</p>`)}
+    ${q('Are my screenshots uploaded?', `<p>No. They are read in your browser and never leave your device. The first time,
+      your device downloads the text reader (about 8 MB) from SameTune itself.</p>`)}
+    ${q('It didn\'t read my screenshot.', `<p>It works with Wrapped in English and German. Use the original screenshot (not
+      cropped or filtered). If it still doesn't work, just fill in the form by hand.</p>`)}
+
     <h2>Spotify and the playlist</h2>
+    ${q('When do I have to verify my Spotify account?', `<p>Before you say "I'd like to connect" to a match. You can sign up,
+      fill in your profile and see your matches without it. Verified people get a ✓ and are shown first. If you don't
+      verify within 14 days, other people stop seeing you.</p>`)}
     ${q('Why do I have to create a playlist?', `<p>If you and a match both say yes, you can share your Spotify username. So we
       must be sure the Spotify account is really yours, and that nobody can pretend to be you. Only the owner of a Spotify
       account can create playlists in it. So when a playlist with the name we gave you shows up in your account, we know

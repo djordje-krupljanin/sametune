@@ -14,17 +14,18 @@ const options = (list, selected, placeholder) =>
 
 export function layout({ title, user, unseen = 0, reports = null, body, flash = null }) {
   let nav;
-  if (user?.confirmed) {
+  if (user?.complete || user?.confirmed) {
     nav = `<nav>
         <a href="/matches">Matches${unseen ? ` <span class="badge" aria-label="${unseen} new">${unseen}</span>` : ''}</a>
         <a href="/profile">My profile</a>
+        ${user.confirmed ? '' : '<a href="/spotify">Verify Spotify</a>'}
         ${reports !== null ? `<a href="/moderate">Reports${reports ? ` <span class="badge" aria-label="${reports} open">${reports}</span>` : ''}</a>` : ''}
         <form method="post" action="/logout"><button class="link">Log out</button></form>
       </nav>`;
   } else if (user) {
-    // Account exists, Spotify not connected yet
+    // Account exists, profile not filled in yet
     nav = `<nav>
-        <a href="/spotify">Connect Spotify</a>
+        <a href="/profile">My profile</a>
         <form method="post" action="/logout"><button class="link">Log out</button></form>
       </nav>`;
   } else {
@@ -65,10 +66,10 @@ export function layout({ title, user, unseen = 0, reports = null, body, flash = 
 export function home({ devLogin, user = null }) {
   // Logged in: the same page, with buttons to where they are in the app
   let actions;
-  if (user?.confirmed) {
+  if (user?.complete) {
     actions = `<a class="btn big" href="/matches">See my matches</a> <a class="btn ghost" href="/profile">Edit my profile</a>`;
   } else if (user) {
-    actions = `<a class="btn big" href="/spotify">Connect your Spotify account</a>`;
+    actions = `<a class="btn big" href="/profile">Fill in my profile</a>`;
   } else {
     actions = `<a class="btn big" href="/signup">Sign up</a> <a class="btn ghost" href="/login">Log in</a>`;
   }
@@ -90,9 +91,9 @@ export function home({ devLogin, user = null }) {
   <h2 id="how">How it works</h2>
   <ol class="tracklist">
     <li><span>A1</span><div><h3>Sign up with your email</h3><p>We email you a link and a code. No password needed.</p></div></li>
-    <li><span>A2</span><div><h3>Connect your Spotify</h3><p>Make a playlist with a name we give you. That proves the account is yours.</p></div></li>
-    <li><span>B1</span><div><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you and, if you like, the soulmate you'd love to find.</p></div></li>
-    <li><span>B2</span><div><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div></li>
+    <li><span>A2</span><div><h3>Add your Wrapped</h3><p>Pick screenshots of your Spotify Wrapped and your Audio Twin. We read your top artists, genre and soulmate from them, right on your phone.</p></div></li>
+    <li><span>B1</span><div><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div></li>
+    <li><span>B2</span><div><h3>Verify and connect</h3><p>Before you say "I'd like to connect", make a playlist with a name we give you. That proves your Spotify account is yours.</p></div></li>
   </ol>`;
 }
 
@@ -182,7 +183,9 @@ export function verify({ name, configured, spotifyLogin = false, link = '', erro
   }
   return `
   <section class="card narrow verify">
-    <h1>Connect your Spotify account</h1>
+    <h1>Verify your Spotify account</h1>
+    <p>The last step before you can say "I'd like to connect". Verified people get a ✓ on their matches and are
+      shown first.</p>
     <div class="why">
       <h2>Why a playlist?</h2>
       <p>When you and a match both say yes, you can share your Spotify username. So we must be sure the account is
@@ -288,9 +291,10 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   return `
   <section class="card">
     <h1>${user.complete ? 'Your profiles' : 'Tell us about you'}</h1>
-    <p class="muted">Signed in as <strong>@${h(user.spotify_id)}</strong>.
+    <p class="muted">Signed in as <strong>${user.spotify_id ? `@${h(user.spotify_id)}` : h(user.email || '')}</strong>.
       We look for <strong>someone like you</strong> and, if you describe one, for <strong>your soulmate</strong>.</p>
     ${errors.length ? `<div class="errors" role="alert"><ul>${errors.map((e) => `<li>${h(e)}</li>`).join('')}</ul></div>` : ''}
+    ${wrappedFill()}
     <form method="post" action="/profile">
       <fieldset class="profile-block">
         <legend>1 · About you <span class="muted">(used for "someone like me")</span></legend>
@@ -395,6 +399,26 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   </section>` : ''}`;
 }
 
+// "Fill this in from Spotify Wrapped": screenshots are read in the browser (public/wrapped.js), never uploaded.
+// Hidden until the script shows it, so people without JavaScript just see the form.
+function wrappedFill() {
+  return `
+    <section class="wrapped-fill" data-wrapped hidden>
+      <h2>Fill this in from Spotify Wrapped</h2>
+      <p>Pick screenshots from your <strong>Spotify Wrapped</strong>. We read them right here on your device: the pictures
+        are never uploaded. Then check what we found below.</p>
+      <label class="shot">
+        <input type="file" accept="image/*" multiple>
+        <span class="btn">Pick screenshots</span>
+        <small>Your Wrapped summary (top artists and genre) fills in "About you". Your Audio Twin (city, age, star
+          sign) fills in "Your soulmate". You can pick both at once.</small>
+      </label>
+      <p class="wrapped-status" role="status" aria-live="polite"></p>
+      <p class="muted small">Works with Wrapped in English and German. The first time takes a few seconds: your
+        device downloads the text reader (about 8 MB).</p>
+    </section>`;
+}
+
 function ageOf(birthYear) {
   return new Date().getFullYear() - birthYear;
 }
@@ -424,10 +448,17 @@ function mutualPanel(m) {
 
 const VIEW_LABELS = { both: 'Both', like: 'Someone like me', described: 'Someone I describe' };
 
-export function matches({ list, view, counts, searching = false, reportReasons = [] }) {
-  const searchingNote = searching
+export function matches({ list, view, counts, searching = false, reportReasons = [], meVerified = true, unverifiedDays = 14 }) {
+  const searchingNote = (searching
     ? '<p class="notice">Still looking for matches with your new profile. Refresh in a moment.</p>'
-    : '';
+    : '') + (meVerified ? '' : `
+    <section class="card verify-nudge">
+      <h2>Verify your Spotify to connect</h2>
+      <p>You can look around already. To say "I'd like to connect", show us your Spotify account is yours: it takes
+        a minute. Verified people get a ✓ and are shown first. If you don't verify within ${unverifiedDays} days, others
+        stop seeing you.</p>
+      <a class="btn" href="/spotify">Verify my Spotify</a>
+    </section>`);
   const filter = `
     <nav class="filter" aria-label="Show matches from">
       ${Object.entries(VIEW_LABELS).map(([key, label]) => `
@@ -469,7 +500,7 @@ export function matches({ list, view, counts, searching = false, reportReasons =
       else if (m.mine === 1) actions = '<p class="status">You said yes. Waiting for them.</p>';
       else actions = `
         <form method="post" action="/matches/${m.id}/respond" class="row">
-          <button class="btn" name="answer" value="yes">I'd like to connect</button>
+          <button class="btn" name="answer" value="yes">${meVerified ? 'I\'d like to connect' : 'Verify and connect'}</button>
           <button class="btn ghost" name="answer" value="no">Not interested</button>
         </form>`;
 
@@ -478,6 +509,8 @@ export function matches({ list, view, counts, searching = false, reportReasons =
         <div class="score" style="--p:${m.score}" title="${m.kind === 'like' ? 'How much they are like you' : 'How well they fit the soulmate you described'}"><span>${m.score}%</span></div>
         <div class="body">
           <div class="pills">
+            ${o.confirmed ? '<span class="pill verified" title="Their Spotify account is verified">✓ Verified</span>'
+              : '<span class="pill unverified" title="They haven\'t verified their Spotify account yet">Not verified yet</span>'}
             ${closest ? '<span class="pill closest-pill">Your closest soulmate</span>' : ''}
             ${m.isNew ? '<span class="pill">New</span>' : ''}
             ${m.foundByThem ? '<span class="pill soft">They\'re looking for someone like you</span>'
@@ -560,7 +593,8 @@ export function moderate(reports) {
     ${reports.map((r) => `
     <article class="match">
       <div class="body">
-        <h2>@${h(r.reported)} ${r.profile_url ? `<a href="${h(r.profile_url)}" target="_blank" rel="noopener">Spotify profile ↗</a>` : '<span class="muted">(account already deleted)</span>'}</h2>
+        <h2>@${h(r.reported)} ${r.profile_url ? `<a href="${h(r.profile_url)}" target="_blank" rel="noopener">Spotify profile ↗</a>`
+          : `<span class="muted">${r.reported.startsWith('account:') ? '(Spotify not verified yet)' : '(account already deleted)'}</span>`}</h2>
         <p><strong>${r.reports} report${r.reports === 1 ? '' : 's'}</strong>: ${h(r.reasons.join(', '))}</p>
         <p class="muted">First ${h(r.first)} · last ${h(r.last)} (UTC)</p>
         <div class="row">

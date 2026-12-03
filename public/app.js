@@ -116,6 +116,9 @@ const pickers = [...document.querySelectorAll('.artist-picker')].map((picker) =>
   return select;
 });
 
+// Set by the pickers below, used by "Fill this in from Spotify Wrapped"
+const fill = { addArtist: null, addGenre: null };
+
 // "Artists you listen to most": chips with ×, and a search that adds chips.
 // Every added artist also becomes a choice for "Favourite artist" and "Artist both of you listen to".
 document.querySelectorAll('.my-artists').forEach((box) => {
@@ -127,12 +130,14 @@ document.querySelectorAll('.my-artists').forEach((box) => {
     if (x) x.closest('li').remove();
   });
 
-  artistSearch(box.querySelector('.artist-q'), box.querySelector('.results'), (a) => {
+  const add = (a) => {
     const ids = [...chips.querySelectorAll('input[name=artist]')].map((i) => i.value);
     if (ids.includes(a.id) || ids.length >= MAX) return;
     chips.append(makeChip('artist', a.id, a.name));
     [...pickers, ...document.querySelectorAll('select.own-artists')].forEach((select) => addOption(select, a));
-  });
+  };
+  fill.addArtist = add;
+  artistSearch(box.querySelector('.artist-q'), box.querySelector('.results'), add);
 });
 
 // "Your top genres": search Spotify's genre names and add up to data-max as chips
@@ -164,6 +169,11 @@ document.querySelectorAll('.genre-picker').forEach((box) => {
       update();
     },
   });
+  fill.addGenre = (g) => {
+    if (chosen().includes(g) || chosen().length >= max) return;
+    chips.append(makeChip('genre', g, g));
+    update();
+  };
   update();
 });
 
@@ -184,5 +194,142 @@ document.querySelectorAll('input.city-q').forEach((input) => {
         // keep the old suggestions
       }
     }, 200);
+  });
+});
+
+// ---------- "Fill this in from Spotify Wrapped" (profile page) ----------
+// The screenshots are read in the browser by /wrapped.js. Found names are then looked up like a search
+// (artists on Spotify, genres and cities in our lists), so only real entries end up in the form.
+
+const getJson = async (url) => {
+  try {
+    const res = await fetch(url);
+    return res.ok ? await res.json() : [];
+  } catch {
+    return [];
+  }
+};
+
+// How alike two names are, 0..1 (1 = the same after ignoring case, accents and symbols)
+function likeness(a, b) {
+  const p = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const x = p(a);
+  const y = p(b);
+  if (!x || !y) return 0;
+  const d = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    let prev = d[0];
+    d[0] = i;
+    for (let j = 1; j <= y.length; j++) {
+      const keep = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (x[i - 1] === y[j - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return 1 - d[y.length] / Math.max(x.length, y.length);
+}
+
+const setSelect = (name, value) => {
+  const select = document.querySelector(`select[name="${name}"]`);
+  if (!select || value === null || value === undefined) return false;
+  if (![...select.options].some((o) => o.value === String(value))) return false;
+  select.value = String(value);
+  select.dispatchEvent(new Event('change'));
+  return true;
+};
+
+async function fillOverview({ artists, genre }) {
+  const found = [];
+  const missed = [];
+  for (const name of artists) {
+    const results = await getJson('/api/artists?q=' + encodeURIComponent(name));
+    const best = results.map((a) => ({ a, score: likeness(name, a.name) })).sort((x, y) => y.score - x.score)[0];
+    if (best && best.score >= 0.6) {
+      fill.addArtist?.(best.a);
+      found.push(best.a.name);
+    } else {
+      missed.push(name);
+    }
+  }
+  // Favourite artist: their number 1, unless one is chosen already
+  const fav = document.querySelector('select[name="fav_artist"]');
+  if (fav && !fav.value && found.length) {
+    const opt = [...fav.options].find((o) => o.textContent === found[0]);
+    if (opt) { fav.value = opt.value; fav.dispatchEvent(new Event('change')); }
+  }
+  let genreFound = null;
+  if (genre) {
+    const genres = await getJson('/api/genres?q=' + encodeURIComponent(genre.toLowerCase()));
+    genreFound = genres.find((g) => g === genre.toLowerCase()) || genres.find((g) => likeness(g, genre) >= 0.8) || null;
+    if (genreFound) fill.addGenre?.(genreFound);
+  }
+  const parts = [];
+  if (found.length) parts.push(`Added ${found.length} artist${found.length === 1 ? '' : 's'}: ${found.join(', ')}.`);
+  if (genreFound) parts.push(`Top genre: ${genreFound}.`);
+  if (missed.length) parts.push(`Couldn't find ${missed.join(', ')}: please search for ${missed.length === 1 ? 'it' : 'them'} below.`);
+  return parts.join(' ');
+}
+
+async function fillTwin(t) {
+  const done = [];
+  if (t.city) {
+    const cities = await getJson('/api/cities?q=' + encodeURIComponent(t.city));
+    const input = document.querySelector('input[name="twin_city"]');
+    if (cities[0] && input) { input.value = cities[0].label; done.push(cities[0].label); }
+  }
+  if (t.age) {
+    // A range around their Audio Twin's age; the server still applies the safety rules for ages
+    const min = Math.max(t.age - 3, 13);
+    const ok = setSelect('twin_age_min', min) || setSelect('twin_age_min', t.age);
+    setSelect('twin_age_max', t.age + 3);
+    if (ok) done.push(`age ${min}–${t.age + 3}`);
+  }
+  if (setSelect('twin_zodiac', t.zodiac)) done.push(document.querySelector('select[name="twin_zodiac"]').selectedOptions[0].textContent);
+  if (setSelect('twin_listen_time', t.listenTime)) done.push(document.querySelector('select[name="twin_listen_time"]').selectedOptions[0].textContent.toLowerCase());
+  if (setSelect('twin_since_year', t.sinceYear)) done.push(`on Spotify since ${t.sinceYear}`);
+  return done.length ? `Your soulmate: ${done.join(', ')}.` : '';
+}
+
+document.querySelectorAll('[data-wrapped]').forEach((box) => {
+  box.hidden = false;
+  const input = box.querySelector('input[type=file]');
+  const status = box.querySelector('.wrapped-status');
+  const say = (text, busy = false) => {
+    status.textContent = text;
+    box.classList.toggle('busy', busy);
+  };
+  let reader = null;
+  const loadReader = () => {
+    reader ||= new Promise((resolve, reject) => {
+      const el = Object.assign(document.createElement('script'), { src: '/wrapped.js' });
+      el.onload = () => resolve(window.SameTuneWrapped);
+      el.onerror = () => { reader = null; reject(new Error('wrapped.js')); };
+      document.head.append(el);
+    });
+    return reader;
+  };
+
+  input.addEventListener('change', async () => {
+    const files = [...input.files].slice(0, 4);
+    if (!files.length) return;
+    const messages = [];
+    try {
+      const w = await loadReader();
+      for (const [i, file] of files.entries()) {
+        say(`Reading screenshot ${i + 1} of ${files.length}…`, true);
+        const page = await w.recognize(file);
+        const overview = w.parseOverview(page);
+        const twin = w.parseTwin(page);
+        const twinFields = ['city', 'age', 'zodiac', 'listenTime', 'sinceYear'].filter((k) => twin[k] !== null).length;
+        if (overview.artists.length >= 2) messages.push(await fillOverview(overview));
+        else if (twinFields >= 3) messages.push(await fillTwin(twin));
+        else messages.push(`Screenshot ${i + 1}: we couldn't read a Wrapped summary or Audio Twin on it.`);
+      }
+      say(messages.filter(Boolean).join(' ') + ' Please check everything below before saving.');
+    } catch (err) {
+      console.error(err);
+      say('Sorry, reading the screenshot didn\'t work on this device. Please fill in the form by hand.');
+    }
+    input.value = ''; // the same picture can be picked again
   });
 });

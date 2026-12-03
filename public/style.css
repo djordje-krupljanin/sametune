@@ -247,3 +247,19 @@ form + p.small, form + p.muted.small { margin-top: 14px; }
 details.faq { border-bottom: 1px solid var(--line); padding: 10px 0; }
 details.faq summary { cursor: pointer; font-weight: 600; color: var(--heading); }
 details.faq div { padding: 4px 0 0; }
+/* "Fill this in from Spotify Wrapped" on the profile page */
+.wrapped-fill { margin: 16px 0 8px; padding: 16px 18px; border-radius: var(--radius); border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.wrapped-fill h2 { margin-bottom: .3em; }
+.wrapped-fill p { margin: .4em 0; }
+.shot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-weight: 400; margin: 10px 0 4px; cursor: pointer; }
+.shot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.shot:focus-within .btn { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrapped-status:empty { display: none; }
+.wrapped-status { color: var(--heading); font-weight: 500; }
+.wrapped-fill.busy .wrapped-status::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .5em; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; vertical-align: -.05em; animation: spin 0.8s linear infinite; }
+
+/* Verified or not (matches page) */
+.pill.verified { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.pill.unverified { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.verify-nudge { border-color: var(--accent); }
+.verify-nudge p { margin: .4em 0 1em; max-width: 62ch; }

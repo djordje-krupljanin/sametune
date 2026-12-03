@@ -10,7 +10,7 @@ import * as users from './users.js';
 import * as views from './views.js';
 import * as legal from './legal.js';
 import { queueMatching, isQueued } from './matching.js';
-import { ban, blockFromMatch, dismissReports, isBanned, openReports, REPORT_REASONS } from './safety.js';
+import { ban, blockFromMatch, dismissReports, isBanned, openReports, REPORT_REASONS, safetyId } from './safety.js';
 import { rateLimit } from './ratelimit.js';
 import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
 import { looksLikeEmail, normalEmail, sendAccountLink, useAccountCode, useAccountLink } from './loginlink.js';
@@ -27,7 +27,7 @@ app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.set({
     'Content-Security-Policy':
-      "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
+      "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; " +
       "form-action 'self' https://accounts.spotify.com; frame-ancestors 'none'; base-uri 'self'",
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
@@ -50,6 +50,16 @@ const strictLimit = () => rateLimit({ windowMs: 60_000, max: 20 });
 const searchLimit = rateLimit({ windowMs: 60_000, max: 60 });
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+// Text recognition for Wrapped screenshots runs in the visitor's browser (tesseract.js). Its files are
+// served from our own node_modules, so the screenshots and the page never talk to anyone else.
+const nodeModule = (dir) => fileURLToPath(new URL(`../node_modules/${dir}`, import.meta.url));
+const vendor = { maxAge: '7d', index: false };
+app.use('/vendor/tesseract', express.static(nodeModule('tesseract.js/dist'), vendor));
+app.use('/vendor/tesseract-core', express.static(nodeModule('tesseract.js-core'), vendor));
+for (const lang of ['eng', 'deu']) {
+  app.get(`/vendor/tesseract-lang/${lang}.traineddata.gz`, (req, res) => res.sendFile(
+    nodeModule(`@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`), { maxAge: '30d' }));
+}
 app.use(cookieSession({
   name: 'mt_session',
   keys: [config.sessionSecret],
@@ -93,7 +103,7 @@ app.use((req, res, next) => {
 });
 
 function render(req, res, title, body, status = 200) {
-  const unseen = req.user?.confirmed ? stmt.unseen.get({ me: req.user.id }).n : 0;
+  const unseen = req.user?.complete ? stmt.unseen.get({ me: req.user.id }).n : 0;
   // One-time message shown after a redirect ("We sent you a confirmation link…")
   const flash = req.session?.flash || null;
   if (flash) req.session.flash = undefined;
@@ -101,15 +111,21 @@ function render(req, res, title, body, status = 200) {
   res.status(status).type('html').send(views.layout({ title, user: req.user, unseen, reports, body, flash }));
 }
 
-// Account steps: 1. confirmed email (= the account exists) → 2. verified Spotify account → 3. profile filled in
+// Account steps: 1. confirmed email (= the account exists) → 2. profile filled in (screenshots help) → matches.
+// Verifying the Spotify account (playlist check) comes last: it's needed before saying "I'd like to connect",
+// because that can lead to sharing the Spotify username.
 const requireUser = (req, res, next) => (req.user ? next() : res.redirect('/login'));
 const requireConfirmed = (req, res, next) => (req.user?.confirmed ? next() : res.redirect(req.user ? '/spotify' : '/login'));
 
 function nextStep(user) {
-  if (!user.confirmed) return '/spotify';
   if (!user.complete) return '/profile';
   return '/matches';
 }
+
+// People who never verify their Spotify account stop showing up for others after this many days
+const UNVERIFIED_DAYS = 14;
+const ageInDays = (sqlTime) => (Date.now() - Date.parse(`${String(sqlTime).replace(' ', 'T')}Z`)) / 86_400_000;
+const expiredUnverified = (user) => !user.confirmed && ageInDays(user.created_at) > UNVERIFIED_DAYS;
 
 // ---------- Pages ----------
 
@@ -171,7 +187,7 @@ app.post('/login/code', strictLimit(), (req, res) => {
 // After a working link or code: log in on this device
 function loggedIn(req, res, result) {
   req.session = { uid: result.user.id }; // a fresh session for the new login
-  if (result.created) req.session.flash = 'Your account is created. One more step: connect your Spotify account.';
+  if (result.created) req.session.flash = 'Your account is created. Now tell us about the music you love: your Wrapped screenshots make it quick.';
   res.redirect(nextStep(result.user));
 }
 
@@ -210,7 +226,7 @@ const spotifyPage = (req, extra = {}) => views.verify({
 
 app.get('/spotify', requireUser, (req, res) => {
   if (req.user.confirmed) return res.redirect(nextStep(req.user));
-  render(req, res, 'Connect Spotify', spotifyPage(req));
+  render(req, res, 'Verify Spotify', spotifyPage(req));
 });
 
 // Shared by the playlist check and "Log in with Spotify": links the username, or says why it can't
@@ -226,7 +242,7 @@ function connectSpotify(req, res, profile, topArtists = null) {
     return user;
   }
   if (owner && owner.id !== req.user.id) {
-    return render(req, res, 'Connect Spotify', spotifyPage(req, {
+    return render(req, res, 'Verify Spotify', spotifyPage(req, {
       error: `The Spotify account @${profile.spotify_id} is already connected to another SameTune account. Each Spotify account can only be used once. To use it, log in with that account's email address.`,
     }), 409);
   }
@@ -241,7 +257,7 @@ app.post('/spotify', requireUser, strictLimit(), async (req, res, next) => {
   const code = verifyCode(req);
   const name = playlistName(code);
   const link = String(req.body.link || '').slice(0, 500);
-  const fail = (error) => render(req, res, 'Connect Spotify', spotifyPage(req, { link, error }), 400);
+  const fail = (error) => render(req, res, 'Verify Spotify', spotifyPage(req, { link, error }), 400);
   try {
     const id = await spotify.readPlaylistLink(link);
     if (!id) {
@@ -256,7 +272,7 @@ app.post('/spotify', requireUser, strictLimit(), async (req, res, next) => {
     }
     const user = connectSpotify(req, res, playlist.owner);
     if (!user) return; // a page explaining why was already shown
-    req.session.flash = `Done! Your Spotify account @${user.spotify_id} is connected. You can delete the "${name}" playlist now.`;
+    req.session.flash = `Done! Your Spotify account @${user.spotify_id} is verified. You can delete the "${name}" playlist now, and say "I'd like to connect" to your matches.`;
     res.redirect(nextStep(user));
   } catch (err) {
     next(err);
@@ -417,7 +433,7 @@ async function readArtistList(body, user) {
   return ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id) }));
 }
 
-app.get('/profile', requireConfirmed, (req, res) => {
+app.get('/profile', requireUser, (req, res) => {
   const u = req.user;
   const values = {
     ...u, fav_artist: u.fav_artist_id, twin_artist: u.twin_artist_id,
@@ -427,7 +443,7 @@ app.get('/profile', requireConfirmed, (req, res) => {
   render(req, res, 'Profile', views.profileForm({ user: u, topArtists: users.getTopArtists(u.id), values, favName }));
 });
 
-app.post('/profile', requireConfirmed, strictLimit(), async (req, res, next) => {
+app.post('/profile', requireUser, strictLimit(), async (req, res, next) => {
   let artists;
   try {
     artists = await readArtistList(req.body, req.user);
@@ -451,7 +467,7 @@ app.post('/profile', requireConfirmed, strictLimit(), async (req, res, next) => 
   res.redirect('/matches');
 });
 
-app.post('/profile/resend-email', requireConfirmed, strictLimit(), async (req, res) => {
+app.post('/profile/resend-email', requireUser, strictLimit(), async (req, res) => {
   if (needsConfirmation(req.user)) {
     await sendConfirmation(req.user);
     req.session.flash = `We sent a new confirmation link to ${req.user.email}.`;
@@ -480,7 +496,7 @@ app.post('/account/delete', requireUser, (req, res) => {
 
 const MATCH_VIEWS = ['both', 'like', 'described'];
 
-app.get('/matches', requireConfirmed, (req, res) => {
+app.get('/matches', requireUser, (req, res) => {
   if (!req.user.complete) return res.redirect('/profile');
   const me = req.user.id;
   const T = config.threshold;
@@ -492,6 +508,7 @@ app.get('/matches', requireConfirmed, (req, res) => {
 
   const all = stmt.myMatches.all({ me }).map((m) => {
     const iAmA = m.user_a === me;
+    const other = users.getUser(iAmA ? m.user_b : m.user_a);
     const like = m.like_score;
     const desc = iAmA ? m.a_desc_score : m.b_desc_score;
     return {
@@ -501,14 +518,14 @@ app.get('/matches', requireConfirmed, (req, res) => {
       theirDesc: iAmA ? m.b_desc_score : m.a_desc_score,
       likeReasons: JSON.parse(m.like_reasons),
       descReasons: JSON.parse(iAmA ? m.a_desc_reasons : m.b_desc_reasons),
-      other: users.getUser(iAmA ? m.user_b : m.user_a),
+      other,
       mine: iAmA ? m.a_state : m.b_state,
       mutual: m.a_state === 1 && m.b_state === 1,
       isNew: !(iAmA ? m.a_seen : m.b_seen),
       myShare: Boolean(iAmA ? m.a_share : m.b_share),
       theirShare: Boolean(iAmA ? m.b_share : m.a_share),
     };
-  });
+  }).filter((m) => !expiredUnverified(m.other)); // never verified their Spotify in time: not shown anymore
 
   const counts = {
     both: all.length,
@@ -530,18 +547,26 @@ app.get('/matches', requireConfirmed, (req, res) => {
         foundByThem: m.like < T && m.desc < T, // only their described soulmate led to me
       };
     });
-  // Closest match first
-  list.sort((x, y) => y.score - x.score || y.theirDesc - x.theirDesc);
-  const body = views.matches({ list, view, counts, searching: isQueued(me), reportReasons: REPORT_REASONS });
+  // Verified people first, then the closest match first
+  list.sort((x, y) => (y.other.confirmed - x.other.confirmed) || y.score - x.score || y.theirDesc - x.theirDesc);
+  const body = views.matches({
+    list, view, counts, searching: isQueued(me), reportReasons: REPORT_REASONS,
+    meVerified: Boolean(req.user.confirmed), unverifiedDays: UNVERIFIED_DAYS,
+  });
   stmt.markSeen.run({ me });
   render(req, res, 'Matches', body);
 });
 
-app.post('/matches/:id/respond', requireConfirmed, (req, res) => {
+app.post('/matches/:id/respond', requireUser, (req, res) => {
   const m = stmt.match.get(Number(req.params.id));
   const me = req.user.id;
   if (!m || (m.user_a !== me && m.user_b !== me)) return res.redirect('/matches');
   const value = req.body.answer === 'yes' ? 1 : -1;
+  // Saying yes can lead to sharing a Spotify username, so the account must be proven first
+  if (value === 1 && !req.user.confirmed) {
+    req.session.flash = 'One last step before you can connect: show us your Spotify account is really yours.';
+    return res.redirect('/spotify');
+  }
   const iAmA = m.user_a === me;
   (iAmA ? stmt.setA : stmt.setB).run(value, m.id);
   const theirs = iAmA ? m.b_state : m.a_state;
@@ -573,25 +598,25 @@ app.post('/matches/:id/share', requireConfirmed, strictLimit(), (req, res) => {
   res.redirect(`/matches#match-${x.m.id}`);
 });
 
-app.post('/matches/:id/block', requireConfirmed, strictLimit(), (req, res) => {
+app.post('/matches/:id/block', requireUser, strictLimit(), (req, res) => {
   const m = stmt.match.get(Number(req.params.id));
   const me = req.user.id;
   if (!m || (m.user_a !== me && m.user_b !== me)) return res.redirect('/matches');
   const other = users.getUser(m.user_a === me ? m.user_b : m.user_a);
   const reason = req.body.kind === 'report' ? String(req.body.reason || 'other') : null;
   blockFromMatch(req.user, other, m.id, reason);
-  if (reason) console.log(`[report] ${req.user.spotify_id} reported ${other.spotify_id} (${reason})`);
+  if (reason) console.log(`[report] ${safetyId(req.user)} reported ${safetyId(other)} (${reason})`);
   res.redirect('/matches');
 });
 
 // ---------- City and genre suggestions (profile form) ----------
 
-app.get('/api/cities', requireConfirmed, searchLimit, (req, res) => res.json(searchCities(String(req.query.q || '').slice(0, 60))));
-app.get('/api/genres', requireConfirmed, searchLimit, (req, res) => res.json(searchGenres(String(req.query.q || '').slice(0, 60))));
+app.get('/api/cities', requireUser, searchLimit, (req, res) => res.json(searchCities(String(req.query.q || '').slice(0, 60))));
+app.get('/api/genres', requireUser, searchLimit, (req, res) => res.json(searchGenres(String(req.query.q || '').slice(0, 60))));
 
 // ---------- Artist search (for the artist fields) ----------
 
-app.get('/api/artists', requireConfirmed, searchLimit, async (req, res) => {
+app.get('/api/artists', requireUser, searchLimit, async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 60);
   if (q.length < 2) return res.json([]);
   try {
@@ -611,7 +636,8 @@ app.get('/api/artists', requireConfirmed, searchLimit, async (req, res) => {
 const isModerator = (user) => Boolean(user?.email_verified && config.moderatorEmails.has(String(user.email).toLowerCase()));
 const requireModerator = (req, res, next) => (isModerator(req.user) ? next() : res.status(404).type('text').send('Not found'));
 const REASON_LABEL = Object.fromEntries(REPORT_REASONS);
-const SPOTIFY_ID = /^[A-Za-z0-9._-]{1,64}$/;
+// A Spotify username, or "account:<id>" for an account that hadn't verified Spotify yet (see safety.js)
+const SPOTIFY_ID = /^(account:\d+|[A-Za-z0-9._-]{1,64})$/;
 
 app.get('/moderate', requireModerator, (req, res) => {
   const reports = openReports().map((r) => ({

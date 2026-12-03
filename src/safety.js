@@ -10,6 +10,11 @@ export const REPORT_REASONS = [
 ];
 const REASON_KEYS = new Set(REPORT_REASONS.map(([k]) => k));
 
+// Safety records use the Spotify username, so they survive someone deleting and re-creating an account.
+// Accounts that haven't verified a Spotify account yet are recorded as "account:<id>" instead.
+export const safetyId = (user) => user.spotify_id || `account:${user.id}`;
+const ACCOUNT_KEY = /^account:(\d+)$/;
+
 const stmt = {
   block: db.prepare('INSERT OR IGNORE INTO blocks (blocker, blocked) VALUES (?, ?)'),
   report: db.prepare('INSERT INTO reports (reporter, reported, reason) VALUES (?, ?, ?)'),
@@ -17,6 +22,7 @@ const stmt = {
   isBanned: db.prepare('SELECT 1 FROM banned WHERE spotify_id = ?'),
   ban: db.prepare('INSERT OR REPLACE INTO banned (spotify_id, reason) VALUES (?, ?)'),
   deleteUser: db.prepare('DELETE FROM users WHERE spotify_id = ?'),
+  deleteAccount: db.prepare('DELETE FROM users WHERE id = ? AND spotify_id IS NULL'),
   markHandled: db.prepare('UPDATE reports SET handled = 1 WHERE reported = ?'),
   openReports: db.prepare(`
     SELECT reported, COUNT(*) AS reports, GROUP_CONCAT(DISTINCT reason) AS reasons,
@@ -28,8 +34,8 @@ const stmt = {
 // With a valid reason it's also reported to the site owner.
 export function blockFromMatch(me, other, matchId, reason) {
   tx(() => {
-    stmt.block.run(me.spotify_id, other.spotify_id);
-    if (REASON_KEYS.has(reason)) stmt.report.run(me.spotify_id, other.spotify_id, reason);
+    stmt.block.run(safetyId(me), safetyId(other));
+    if (REASON_KEYS.has(reason)) stmt.report.run(safetyId(me), safetyId(other), reason);
     stmt.removeMatch.run(matchId);
   });
 }
@@ -41,6 +47,8 @@ export function ban(spotifyId, reason = null) {
   return tx(() => {
     stmt.ban.run(spotifyId, reason);
     stmt.markHandled.run(spotifyId);
+    const account = ACCOUNT_KEY.exec(spotifyId);
+    if (account) return stmt.deleteAccount.run(Number(account[1])).changes > 0; // not verified yet: no username
     return stmt.deleteUser.run(spotifyId).changes > 0;
   });
 }

@@ -81,6 +81,15 @@ export function linkSpotify(userId, profile, topArtists = null) {
       spotify_country: profile.spotify_country ?? null,
     });
     if (topArtists?.length) setTopArtists(userId, topArtists);
+    // Blocks and reports made before verifying used "account:<id>": move them to the username (see safety.js)
+    const old = `account:${userId}`;
+    for (const sql of [
+      'UPDATE OR IGNORE blocks SET blocker = ? WHERE blocker = ?',
+      'UPDATE OR IGNORE blocks SET blocked = ? WHERE blocked = ?',
+      'UPDATE reports SET reporter = ? WHERE reporter = ?',
+      'UPDATE reports SET reported = ? WHERE reported = ?',
+    ]) db.prepare(sql).run(profile.spotify_id, old);
+    db.prepare('DELETE FROM blocks WHERE blocker = ? OR blocked = ?').run(old, old); // duplicates left over
     return user;
   });
 }

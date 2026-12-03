@@ -19,8 +19,12 @@
     "test": "node --test test/"
   },
   "dependencies": {
+    "@tesseract.js-data/deu": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "cookie-session": "^2.1.0",
     "express": "^5.1.0",
-    "nodemailer": "^10.6.3"
+    "nodemailer": "^10.6.3",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
   }
 }

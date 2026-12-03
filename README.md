@@ -2,9 +2,10 @@
 
 Find your musical soulmate: someone who listens to the same tunes as you.
 
-People sign up with their email, show that a Spotify account is theirs (with a playlist, no Spotify
-login needed), pick the artists and genres they love, fill in a few details and get notified when
-someone scores as a likely musical soulmate. The more people join, the better everyone's chances.
+People sign up with their email, fill in the artists and genres they love (screenshots of their
+Spotify Wrapped can do most of it), and get notified when someone scores as a likely musical soulmate.
+Before connecting with someone, they show that their Spotify account is theirs (with a playlist, no
+Spotify login needed). The more people join, the better everyone's chances.
 
 Open source (MIT), non-commercial, no ads, no tracking.
 Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
@@ -13,14 +14,24 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
 
 1. **Sign up with your email.** SameTune sends a link; opening it confirms the address and creates
    the account. Logging in later works the same way (enter your email, click the link). No passwords.
-2. **Connect your Spotify account, once.** The page first explains why: usernames can be shared
+2. **Fill in your profile, helped by Spotify Wrapped.** People can pick screenshots of their Wrapped
+   summary (top 5 artists, top genre) and their Audio Twin (city, age, star sign, listening time,
+   on Spotify since). They are read **in the browser** with tesseract.js (served from our own
+   `node_modules`, see `/vendor/...` in `src/server.js`), never uploaded. Found artists are matched
+   through the normal artist search, and the person checks everything before saving. English and
+   German Wrapped work; `public/wrapped.js` has the parsers.
+3. **Verify your Spotify account before connecting.** Matches show up right away, but saying "I'd
+   like to connect" needs a verified Spotify account. Verified people get a ✓ and are listed first;
+   people who don't verify within 14 days stop being shown to others. The page first explains why: usernames can be shared
    after a mutual yes, so nobody may pretend to be someone else. SameTune shows a name like
    `SameTune K7Q2XP`; you create a playlist with that name in Spotify (it can stay empty) and paste
    its link. Only the owner of an account can create playlists in it, so the playlist's owner is
    your verified Spotify username. Each Spotify account can be connected to one SameTune account.
    This works for any number of users; see "Spotify limits" below for why there's no Spotify login.
-3. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
-4. **Two profiles**:
+   (Reading the songs of a Wrapped playlist directly isn't possible: Spotify only allows that for
+   playlists of users who logged in with Spotify.)
+4. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
+5. **Two profiles**:
    - **About you** (required): the closest big city to where you live (picked from a list of
      12,000+ cities; the country comes with it), age, star sign, listening time, on Spotify since,
      favourite artist, and optionally up to 5 top genres from your Spotify Wrapped 2026 (searched
@@ -28,16 +39,16 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
    - **Your soulmate** (optional): the person you'd love to find: city, age range, star sign,
      listening time, on Spotify since, an artist both of you listen to. Anything left empty means
      "any"; leaving it all empty turns the "someone I describe" search off.
-5. **Both searches run** for every pair:
+6. **Both searches run** for every pair:
    - **Someone like me** compares your profile with theirs.
    - **Someone I describe** compares your soulmate description with their profile.
-6. **Matching** runs every time someone saves their profile or logs in. Only people who share
+7. **Matching** runs every time someone saves their profile or logs in. Only people who share
    at least one artist (or love the artist you asked for) are compared, which keeps it fast
    with lots of users.
-7. **Matches page** (your start page once logged in) shows the **highest score** per person,
+8. **Matches page** (your start page once logged in) shows the **highest score** per person,
    closest match first, with a filter: **Both / Someone like me / Someone I describe**. If someone
    else's soulmate description fits you, you see them too ("They're looking for someone like you").
-8. **Notification** in the app (badge on "Matches") and optionally by email.
+9. **Notification** in the app (badge on "Matches") and optionally by email.
 9. **You decide what to share**: usernames are never shown automatically. Once both people say
    "I'd like to connect", each can choose to share their Spotify username (and stop sharing again),
    nothing else. There is no chat or messaging on purpose: any contact happens outside SameTune, only if both want it.
@@ -172,7 +183,7 @@ src/db.js         SQLite schema
 src/dev.js        fake users for local testing
 scripts/          seed, send-digest, backup, reports, ban
 deploy/           server setup, update script, Caddy (HTTPS), systemd services and timers
-public/           CSS and the small page script
+public/           CSS, the small page script, wrapped.js (reads Wrapped screenshots) and fonts
 ```
 
 ## Privacy
