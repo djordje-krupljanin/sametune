@@ -162,7 +162,7 @@ app.post('/login/code', strictLimit(), (req, res) => {
   const result = useAccountCode(email, req.body.code);
   if (!result) {
     return render(req, res, 'Check your inbox', views.checkInbox(email, {
-      error: 'That code doesn\'t work. Check the newest email from us, or ask for a new one. Codes work once, for 30 minutes.',
+      error: 'That code doesn\'t work. Use the code from our newest email, or ask for a new one.',
     }), 400);
   }
   loggedIn(req, res, result);
@@ -171,7 +171,7 @@ app.post('/login/code', strictLimit(), (req, res) => {
 // After a working link or code: log in on this device
 function loggedIn(req, res, result) {
   req.session = { uid: result.user.id }; // a fresh session for the new login
-  if (result.created) req.session.flash = 'Your email is confirmed and your account is created. One more step: connect your Spotify account.';
+  if (result.created) req.session.flash = 'Your account is created. One more step: connect your Spotify account.';
   res.redirect(nextStep(result.user));
 }
 
@@ -227,7 +227,7 @@ function connectSpotify(req, res, profile, topArtists = null) {
   }
   if (owner && owner.id !== req.user.id) {
     return render(req, res, 'Connect Spotify', spotifyPage(req, {
-      error: `The Spotify account @${profile.spotify_id} is already connected to another SameTune account. Each Spotify account can only be used once. Log in with the email address of that account instead.`,
+      error: `The Spotify account @${profile.spotify_id} is already connected to another SameTune account. Each Spotify account can only be used once. To use it, log in with that account's email address.`,
     }), 409);
   }
   const user = users.linkSpotify(req.user.id, profile, topArtists);
@@ -280,7 +280,7 @@ app.get('/callback', requireUser, strictLimit(), async (req, res, next) => {
     req.session.oauthState = undefined;
     if (error) return res.redirect('/spotify');
     if (!code || !state || state !== expected) {
-      return render(req, res, 'Login failed', views.message('Spotify login failed', 'That link expired or was invalid. Please try again.', { href: '/spotify', label: 'Back' }), 400);
+      return render(req, res, 'Login failed', views.message('Spotify login failed', 'That link expired or didn\'t work. Please try again.', { href: '/spotify', label: 'Back' }), 400);
     }
     const token = await spotify.exchangeCode(String(code));
     let profile;
@@ -336,7 +336,7 @@ function readProfileForm(body, user, artists) {
 
   // The closest big city; the country comes with it
   const city = findCity(values.city_label);
-  if (!city) errors.push('Please choose the closest big city to where you live from the suggestions.');
+  if (!city) errors.push('Please pick the closest big city from the suggestions.');
   else Object.assign(values, { city: city.name, country: city.country, city_label: city.label });
 
   if (!(values.birth_year >= year - 100 && values.birth_year <= year - config.minAge)) {
@@ -366,7 +366,7 @@ function readProfileForm(body, user, artists) {
     twin_artist: String(body.twin_artist || ''),
   });
   const twinCity = values.twin_city_label ? findCity(values.twin_city_label) : null;
-  if (values.twin_city_label && !twinCity) errors.push('Your soulmate: please choose a city from the suggestions, or leave it empty.');
+  if (values.twin_city_label && !twinCity) errors.push('Your soulmate: pick a city from the suggestions, or leave it empty.');
   if (twinCity) values.twin_city_label = twinCity.label;
   const validAge = (a) => a === null || (a >= config.minAge && a <= 100);
   const twin = {
@@ -473,7 +473,7 @@ app.post('/account/delete', requireUser, (req, res) => {
   users.deleteUser(req.user.id);
   req.session = null;
   req.user = null;
-  render(req, res, 'Account deleted', views.message('Account deleted', 'Your profile, artists and matches have been removed.'));
+  render(req, res, 'Account deleted', views.message('Account deleted', 'Your profile, artists and matches are deleted.'));
 });
 
 // ---------- Matches ----------

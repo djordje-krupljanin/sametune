@@ -46,14 +46,14 @@ export async function sendAccountLink(rawEmail) {
   const link = `${config.baseUrl}/login/link?token=${token}`;
   const known = Boolean(stmt.account.get(email));
   const ignore = known
-    ? 'If you didn\'t ask for this, just ignore this email. Nobody can log in without the link or the code.'
-    : 'If this wasn\'t you, just ignore this email: no account is created.';
+    ? 'Didn\'t ask for this? Just ignore this email. Nobody can log in without the link or code.'
+    : 'Didn\'t ask for this? Just ignore this email. No account is created.';
   await sendRaw(
     email,
     known ? `Your SameTune login code: ${code}` : `Your SameTune code: ${code}`,
-    `Hi!\n\n${known ? 'Here\'s how to log in to SameTune.' : 'Someone (hopefully you) wants to create a SameTune account with this address.'}\n\n` +
+    `Hi!\n\n${known ? 'Here\'s how to log in to SameTune.' : 'Here\'s how to create your SameTune account.'}\n\n` +
       `On this device, open this link:\n${link}\n\n` +
-      `On another device (for example your computer), type this code there:\n${code}\n\n` +
+      `On another device, like your computer, type this code there:\n${code}\n\n` +
       `Both work once, within 30 minutes.\n\n${ignore}\n`,
   );
 }

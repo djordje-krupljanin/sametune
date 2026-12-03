@@ -71,7 +71,7 @@ export function scorePair(a, b) {
     reasons.push(`Same favourite artist: ${a.artists.get(a.fav_artist_id)}`);
   } else if ((a.fav_artist_id && b.artists.has(a.fav_artist_id)) || (b.fav_artist_id && a.artists.has(b.fav_artist_id))) {
     artistPts += 10;
-    reasons.push("One of your favourite artists is in the other's top artists");
+    reasons.push("One of you listens to the other's favourite artist");
   }
   // Shared top genres (from Spotify Wrapped) help people with only a few artists in common
   const genres = sharedGenres(a, b);
