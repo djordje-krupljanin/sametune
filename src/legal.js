@@ -116,6 +116,8 @@ export function privacy() {
       <li>Your profile, artists and matches: until you delete your account. Deleting happens right away.</li>
       <li>Backups: up to ${config.backupKeepDays} days. Then they're overwritten, so deleted data disappears from them too.</li>
       <li>Login links and codes, and a profile waiting to be saved with them: 30 minutes.</li>
+      <li>When we sent login emails to an address, stored only as a scrambled (hashed) form of the address, so nobody
+        can flood someone's inbox: 24 hours.</li>
       <li>If you never verify your Spotify account, other people stop seeing you after 14 days. Your account stays until
         you delete it.</li>
       <li>Blocks, reports and bans: as long as SameTune runs, linked only to Spotify usernames (or to the account
@@ -224,7 +226,7 @@ export function faq() {
       Type the code where you asked for it. Both work once, for 30 minutes. You then stay logged in on that device for
       about 6 months, unless you log out.</p>`)}
     ${q('I didn\'t get the email.', `<p>Check your spam folder first. The email can take a minute. You can ask for a new one
-      once a minute; only the code in the newest email works.</p>`)}
+      once a minute, up to 3 an hour; only the code in the newest email works.</p>`)}
     ${q('Can I change my email address?', `<p>Not in the app yet. Email ${contact()} from your current address and tell us the new one.</p>`)}
     ${q('How do I delete my account?', `<p>Go to <a href="/profile">My profile</a> and scroll down to <strong>Delete my account</strong>.
       Your profile, artists and matches are removed right away, and from our backups within ${config.backupKeepDays} days.

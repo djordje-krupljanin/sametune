@@ -129,6 +129,15 @@ db.exec(`
 const linkColumns = new Set(db.prepare('PRAGMA table_info(email_links)').all().map((c) => c.name));
 if (!linkColumns.has('code_hash')) db.exec('ALTER TABLE email_links ADD COLUMN code_hash TEXT');
 if (!linkColumns.has('tries')) db.exec('ALTER TABLE email_links ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
+// When login emails went out, per address, so nobody can flood someone's inbox (see loginlink.js).
+// Only a hash of the address, kept for a day.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS email_sends (
+    email_hash TEXT NOT NULL,
+    sent       INTEGER NOT NULL      -- ms since epoch
+  );
+  CREATE INDEX IF NOT EXISTS idx_email_sends ON email_sends(email_hash, sent);
+`);
 // A profile filled in before having an account ("see your matches first"): saved once the link or code is used
 if (!linkColumns.has('draft')) db.exec('ALTER TABLE email_links ADD COLUMN draft TEXT');
 

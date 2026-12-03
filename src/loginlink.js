@@ -16,6 +16,12 @@ import { sendRaw } from './notify.js';
 const VALID_FOR_MS = 30 * 60 * 1000;
 const RESEND_AFTER_MS = 60 * 1000; // at most one email a minute per address, so nobody can flood an inbox
 const MAX_CODE_TRIES = 5;          // wrong codes before that email's code stops working
+// Beyond "one a minute": at most this many login emails per address per hour and per day. A real person
+// needs one or two; this stops someone from sending an address our emails all day long.
+const MAX_PER_HOUR = 3;
+const MAX_PER_DAY = 10;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const hash = (token) => crypto.createHash('sha256').update(token).digest('hex');
 export const normalEmail = (email) => String(email || '').trim().toLowerCase();
 export const looksLikeEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 200;
@@ -34,7 +40,24 @@ const stmt = {
   // Someone may have typed this address into an older account without ever confirming it: it isn't theirs
   dropUnconfirmed: db.prepare('UPDATE users SET email = NULL, notify_email = 0 WHERE email = ? COLLATE NOCASE AND email_verified = 0'),
   create: db.prepare('INSERT INTO users (email, email_verified, notify_email) VALUES (?, 1, 1) RETURNING *'),
+  oldSends: db.prepare('DELETE FROM email_sends WHERE sent < ?'),
+  sends: db.prepare('SELECT COUNT(*) AS day, COUNT(CASE WHEN sent > :hour THEN 1 END) AS hour FROM email_sends WHERE email_hash = :h AND sent > :day'),
+  addSend: db.prepare('INSERT INTO email_sends (email_hash, sent) VALUES (?, ?)'),
 };
+
+// Counts a login email for this address. false if it already got too many: then none is sent. The page
+// shown is the same either way, so this doesn't tell anyone anything about the address.
+function mayEmail(email, now) {
+  stmt.oldSends.run(now - DAY_MS);
+  const h = hash(`sends:${email}`);
+  const { day, hour } = stmt.sends.get({ h, day: now - DAY_MS, hour: now - HOUR_MS });
+  if (day >= MAX_PER_DAY || hour >= MAX_PER_HOUR) {
+    console.log('[login email] limit reached for an address, not sent');
+    return false;
+  }
+  stmt.addSend.run(h, now);
+  return true;
+}
 
 // Sends a sign-up or login email. The page shown afterwards is the same either way, so nobody can use
 // this to find out who has an account. `draft`: a filled-in profile (JSON) to save once it's used.
@@ -43,6 +66,7 @@ export async function sendAccountLink(rawEmail, { draft = null } = {}) {
   const now = Date.now();
   stmt.cleanup.run(now);
   if (stmt.recent.get(email, now - RESEND_AFTER_MS)) return;
+  if (!mayEmail(email, now)) return;
   const token = crypto.randomBytes(32).toString('base64url');
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   stmt.add.run(hash(token), email, now + VALID_FOR_MS, now, hash(`${email}:${code}`), draft);
