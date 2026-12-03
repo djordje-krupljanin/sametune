@@ -238,7 +238,7 @@ p.small { font-size: .9rem; }
 nav .btn.small-btn { color: var(--accent-text); }
 /* Connect Spotify: the "why" box */
 .why { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 16px; margin: 12px 0 8px; }
-.why h2 { font-size: 1rem; margin-top: 0; }
+.why summary { cursor: pointer; font-weight: 600; color: var(--heading); }
 .why p { margin: .4em 0; }
 .fixed-line { margin: 4px 0; }
 /* The small text under a form (e.g. on the sign-up page) needs room above it */

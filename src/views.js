@@ -78,22 +78,18 @@ export function home({ devLogin, user = null }) {
     <div class="home-text">
       <h1>Find your musical soulmate</h1>
       <p class="lead-left">Someone who listens to the same tunes as you.</p>
-      <p>SameTune finds people with the same taste in music. Tell us the artists and genres you love and a bit about
-        yourself. We look for <strong>someone like you</strong> and, if you describe one, for <strong>the soulmate you'd love
-        to find</strong>. When someone fits, we let you know.</p>
       <div class="row">${actions}</div>
       ${devLogin && !user ? '<p><a class="btn ghost small-btn" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
     </div>
     ${record()}
   </section>
-  <p class="liner">If you both say "I'd like to connect", you each decide whether to share your Spotify username. Nothing else is
-    shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
+  <p class="liner">Free, non-profit, no ads, no tracking.</p>
   <h2 id="how">How it works</h2>
   <ol class="tracklist">
-    <li><span>1</span><div><h3>Add your Wrapped</h3><p>Pick two screenshots: your Spotify Wrapped summary and your Audio Twin. We read them right on your phone and fill in your profile.</p></div></li>
+    <li><span>1</span><div><h3>Add your Wrapped</h3><p>Two screenshots fill in your profile.</p></div></li>
     <li><span>2</span><div><h3>See your matches</h3><p>Right away, no account needed.</p></div></li>
-    <li><span>3</span><div><h3>Save with your email</h3><p>To keep your profile and hear about new matches. We email you a link and a code. No password needed.</p></div></li>
-    <li><span>4</span><div><h3>Verify and connect</h3><p>Before you say "I'd like to connect", make a playlist with a name we give you. That proves your Spotify account is yours.</p></div></li>
+    <li><span>3</span><div><h3>Save with your email</h3><p>No password. We tell you about new matches.</p></div></li>
+    <li><span>4</span><div><h3>Verify and connect</h3><p>A quick playlist check proves it's really you.</p></div></li>
   </ol>`;
 }
 
@@ -128,14 +124,14 @@ export function emailLogin({ email = '', error = null } = {}) {
   return `
   <section class="card narrow">
     <h1>Log in</h1>
-    <p class="muted">Enter your email address. We'll send you a link and a 6-digit code to log in. No password needed.</p>
+    <p class="muted">We'll email you a link and a code. No password needed.</p>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
     <form method="post" action="/login" class="paste-form">
       <input type="email" name="email" value="${h(email)}" required maxlength="200" autocomplete="email"
         placeholder="you@example.com" aria-label="Email address">
       <button class="btn">Send me a login email</button>
     </form>
-    <p class="small">New here? <a href="/start">Find your matches</a>, no account needed.</p>
+    <p class="small">New here? <a href="/start">Find your matches</a></p>
   </section>`;
 }
 
@@ -144,9 +140,7 @@ export function checkInbox(email, { error = null, saving = false } = {}) {
   return `
   <section class="card narrow">
     <h1>Check your inbox</h1>
-    <p>We sent an email to <strong>${h(email)}</strong>.${saving ? ' Your profile is saved as soon as you use the link or code in it.' : ''}</p>
-    <p><strong>Reading it on this device?</strong> Open the link in it.</p>
-    <p><strong>Reading it on another device, like your phone?</strong> Type the 6-digit code here:</p>
+    <p>We sent a link and a code to <strong>${h(email)}</strong>. Open the link, or type the code here:</p>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
     <form method="post" action="/login/code" class="paste-form">
       <input type="hidden" name="email" value="${h(email)}">
@@ -154,8 +148,7 @@ export function checkInbox(email, { error = null, saving = false } = {}) {
         placeholder="123456" aria-label="6-digit code">
       <button class="btn">${saving ? 'Save my profile' : 'Log in'}</button>
     </form>
-    <p class="muted small">The link and code work once, for 30 minutes. Nothing there? Check your spam folder,
-      or ${saving ? 'go back and try again' : '<a href="/login">ask for a new one</a>'} in a minute.</p>
+    <p class="muted small">Nothing there? Check your spam folder${saving ? '' : ', or <a href="/login">get a new one</a>'}.</p>
   </section>`;
 }
 
@@ -178,17 +171,13 @@ export function verify({ name, configured, spotifyLogin = false, link = '', erro
   }
   return `
   <section class="card narrow verify">
-    <h1>Verify your Spotify account</h1>
-    <p>The last step before you can say "I'd like to connect". Verified people get a ✓ on their matches and are
-      shown first.</p>
-    <div class="why">
-      <h2>Why a playlist?</h2>
-      <p>When you and a match both say yes, you can share your Spotify username. So we must be sure the account is
-        really yours, and that nobody can pretend to be you.</p>
-      <p>Only the owner of a Spotify account can create playlists in it. When a playlist with the name below shows up in
-        your account, we know it's yours. No Spotify password needed: we only read the playlist's name and owner, and you
-        can delete it afterwards.</p>
-    </div>
+    <h1>Verify your Spotify</h1>
+    <p>Needed before you connect with a match. Takes a minute.</p>
+    <details class="why">
+      <summary>Why a playlist?</summary>
+      <p>Only the owner of a Spotify account can create playlists in it, so this proves the account is yours. No
+        password needed, and you can delete the playlist afterwards.</p>
+    </details>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
     <ol class="verify-steps">
       <li>
@@ -199,12 +188,12 @@ export function verify({ name, configured, spotifyLogin = false, link = '', erro
         </div>
       </li>
       <li>
-        <strong>In Spotify, create a new playlist with that name.</strong>
-        <small>It can be empty. You can also rename a playlist you already have.</small>
+        <strong>Create a playlist with that name in Spotify</strong>
+        <small>It can be empty.</small>
       </li>
       <li>
-        <strong>Paste the playlist's link here</strong>
-        <small>In the playlist, tap ⋯ → Share → Copy link.</small>
+        <strong>Paste its link here</strong>
+        <small>⋯ → Share → Copy link</small>
         <form method="post" action="/spotify" class="paste-form">
           <input name="link" value="${h(link)}" required autocomplete="off" inputmode="url"
             placeholder="https://open.spotify.com/playlist/…" aria-label="Link to the playlist">
@@ -212,7 +201,6 @@ export function verify({ name, configured, spotifyLogin = false, link = '', erro
         </form>
       </li>
     </ol>
-    <p class="muted small">You only do this once. Each Spotify account can only be connected to one SameTune account.</p>
     ${spotifyLogin ? '<p class="small">Or <a href="/spotify/login">connect with "Log in with Spotify"</a> (only works for invited test accounts).</p>' : ''}
   </section>`;
 }
@@ -289,23 +277,21 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   <section class="card">
     <h1>${visitor ? 'Find your musical soulmate' : user.complete ? 'Your profiles' : 'Tell us about you'}</h1>
     ${visitor
-      ? `<p class="muted">Start with two screenshots from your Spotify Wrapped, check the form, and see your possible matches
-      right away. No account needed: you only give us your email if you want to save your profile.</p>`
-      : `<p class="muted">Signed in as <strong>${user.spotify_id ? `@${h(user.spotify_id)}` : h(user.email || '')}</strong>.
-      We look for <strong>someone like you</strong> and, if you describe one, for <strong>your soulmate</strong>.</p>`}
+      ? '<p class="muted">No account needed to see your matches.</p>'
+      : `<p class="muted">Signed in as <strong>${user.spotify_id ? `@${h(user.spotify_id)}` : h(user.email || '')}</strong></p>`}
     ${errors.length ? `<div class="errors" role="alert"><ul>${errors.map((e) => `<li>${h(e)}</li>`).join('')}</ul></div>` : ''}
     ${wrappedFill()}
     <form method="post" action="${visitor ? '/start' : '/profile'}">
       <fieldset class="profile-block">
-        <legend>1 · About you <span class="muted">(used for "someone like me")</span></legend>
+        <legend>1 · About you</legend>
         <div class="form">
           <label class="full">Closest big city to where you live now
             ${cityField({ name: 'city', value: v.city_label, required: true, placeholder: 'Start typing, e.g. Copenhagen' })}
-            <small>Pick it from the suggestions. The country comes with it.</small>
+            <small>Pick from the suggestions.</small>
           </label>
           <label>Year you were born
             <select name="birth_year" required>${options(birthYears, v.birth_year, 'Choose…')}</select>
-            <small>Only your age is shown to matches. You must be at least ${config.minAge}.</small>
+            <small>Only your age is shown.</small>
           </label>
           <label>Star sign
             <select name="zodiac" required>${options(ZODIAC, v.zodiac, 'Choose…')}</select>
@@ -318,13 +304,12 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
           </label>
           <div class="full">
             <span class="label">Artists you listen to most</span>
-            <small>Add at least 3, up to 50. The more, the better. Your matches always share at least one.</small>
+            <small>At least 3. The more, the better.</small>
             ${myArtists(topArtists)}
           </div>
           <div class="full">
             <span class="label">Your top genres <span class="muted">(optional, up to ${MAX_GENRES})</span></span>
-            <small>Find them in your <strong>Spotify Wrapped 2026</strong> in the Spotify app, then search for them here.
-              Shared genres count for "someone like me".</small>
+            <small>From your Spotify Wrapped.</small>
             ${genrePicker(genreValues(v.genres))}
           </div>
           <div class="full">
@@ -338,9 +323,8 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
       </fieldset>
 
       <fieldset class="profile-block soulmate" id="soulmate">
-        <legend>2 · Your soulmate <span class="muted">(optional, used for "someone I describe")</span></legend>
-        <p class="muted">Describe the person you'd love to find, or leave it empty to only look for people like you.
-          Empty fields mean "any".</p>
+        <legend>2 · Your soulmate <span class="muted">(optional)</span></legend>
+        <p class="muted">Who would you love to find? Empty means "any".</p>
         <div class="form">
           <label class="full">Closest big city to where they live
             ${cityField({ name: 'twin_city', value: v.twin_city_label, required: false, placeholder: 'Any city' })}
@@ -351,8 +335,7 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
               <span>to</span>
               <select name="twin_age_max" aria-label="Oldest age">${options(ages, v.twin_age_max, 'Any')}</select>
             </span>
-            <small>For safety, only similar ages are matched: the younger someone is, the smaller the gap.
-              Under-18s only match with other under-18s.</small>
+            <small>For safety, only similar ages are matched.</small>
           </label>
           <label>Star sign
             <select name="twin_zodiac">${options(ZODIAC, v.twin_zodiac, 'Any star sign')}</select>
@@ -365,20 +348,19 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
           </label>
           <label class="full">Artist both of you listen to
             <select name="twin_artist" class="own-artists">${options(topArtists.map((a) => [a.id, a.name]), v.twin_artist, 'Any of your artists')}</select>
-            <small>One of your artists that they should love too.</small>
           </label>
         </div>
       </fieldset>
 
       <fieldset class="profile-block">
-        <legend>Notifications</legend>
-        ${visitor ? '' : `<p class="fixed-line">Your email: <strong>${h(user.email || 'none')}</strong> <span class="muted">(your login, never shown to anyone)</span></p>`}
+        <legend>Emails</legend>
+        ${visitor ? '' : `<p class="fixed-line">Your email: <strong>${h(user.email || 'none')}</strong> <span class="muted">(never shown)</span></p>`}
         ${user?.email && !user.email_verified
           ? `<p class="email-status">Not confirmed yet: check your inbox (and spam) for our link.
               <button class="link" formaction="/profile/resend-email" formnovalidate>Send the link again</button></p>`
           : ''}
         <label class="check"><input type="checkbox" name="notify_email"${v.notify_email ? ' checked' : ''}> Email me when I get a possible match</label>
-        <small>At most one short summary a day. New matches always show up here too.${visitor ? ' You give us your email when you save your profile.' : ''}</small>
+        <small>At most one a day.</small>
       </fieldset>
 
       ${user?.terms_accepted_at ? '' : `
@@ -392,7 +374,7 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   ${user?.complete ? `
   <section class="card danger-zone">
     <h2>Delete my account</h2>
-    <p>Deletes your profile, artists and matches right away. You can't undo this.</p>
+    <p>Deletes everything right away. You can't undo this.</p>
     <form method="post" action="/account/delete" data-confirm="Delete your SameTune account for good?">
       <button class="btn danger">Delete my account</button>
     </form>
@@ -404,18 +386,14 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 function wrappedFill() {
   return `
     <section class="wrapped-fill" data-wrapped hidden>
-      <h2>Fill this in from Spotify Wrapped</h2>
-      <p>Pick two screenshots from your <strong>Spotify Wrapped</strong>: your summary and your Audio Twin. We read them
-        right here on your device: the pictures are never uploaded. Then check what we found below.</p>
+      <h2>Start with your Wrapped</h2>
+      <p>Pick two screenshots: your Wrapped summary and your Audio Twin. They never leave your device.</p>
       <label class="shot">
         <input type="file" accept="image/*" multiple>
         <span class="btn">Pick screenshots</span>
-        <small>Your Wrapped summary (top artists and genre) fills in "About you". Your Audio Twin (city, age, star
-          sign) fills in "Your soulmate". You can pick both at once.</small>
       </label>
       <p class="wrapped-status" role="status" aria-live="polite"></p>
-      <p class="muted small">Works with Wrapped in English and German. The first time takes a few seconds: your
-        device downloads the text reader (about 8 MB).</p>
+      <p class="muted small">English or German Wrapped. The first time takes a few seconds.</p>
     </section>`;
 }
 
@@ -427,7 +405,7 @@ function ageOf(birthYear) {
 function mutualPanel(m) {
   const theirs = m.theirShare
     ? '<p class="share-line ok">✓ They shared their Spotify username with you (see above).</p>'
-    : '<p class="share-line">They haven\'t shared their Spotify username. That\'s their choice; maybe later.</p>';
+    : '<p class="share-line">They haven\'t shared their Spotify username yet.</p>';
   const mine = m.myShare
     ? `<form method="post" action="/matches/${m.id}/share" class="share-form">
         <p class="share-line ok">✓ You're sharing your Spotify username with them.</p>
@@ -436,7 +414,7 @@ function mutualPanel(m) {
     : `<form method="post" action="/matches/${m.id}/share" class="share-form"
           data-confirm="Share your Spotify username with this person? They'll be able to open your Spotify profile.">
         <button class="btn small-btn" name="share" value="on">Share my Spotify username</button>
-        <small>Only if you want to. They'll see your Spotify profile, so check your Spotify privacy settings first.</small>
+        <small>Check your Spotify privacy settings first.</small>
       </form>`;
   return `
     <div class="mutual">
@@ -454,9 +432,7 @@ export function matches({ list, view, counts, searching = false, reportReasons =
     : '') + (meVerified ? '' : `
     <section class="card verify-nudge">
       <h2>Verify your Spotify to connect</h2>
-      <p>You can look around already. To say "I'd like to connect", show us your Spotify account is yours: it takes
-        a minute. Verified people get a ✓ and are shown first. If you don't verify within ${unverifiedDays} days, others
-        stop seeing you.</p>
+      <p>Takes a minute. Unverified profiles are hidden after ${unverifiedDays} days.</p>
       <a class="btn" href="/spotify">Verify my Spotify</a>
     </section>`);
   const filter = `
@@ -472,8 +448,8 @@ export function matches({ list, view, counts, searching = false, reportReasons =
     ${searchingNote}
     <section class="card narrow center">
       <h2>No soulmates here yet</h2>
-      <p>We look again every time someone joins. New matches show up here, and by email if you turned that on.</p>
-      <p class="muted">Tip: share SameTune with friends. Every new person improves everyone's chances.</p>
+      <p>We look again every time someone joins.</p>
+      <p class="muted">Tip: share SameTune with friends.</p>
     </section>`;
   }
 
@@ -535,7 +511,7 @@ export function matches({ list, view, counts, searching = false, reportReasons =
                 <button class="btn ghost small-btn" name="kind" value="block">Block</button>
                 <button class="btn danger small-btn" name="kind" value="report">Report and block</button>
               </div>
-              <small>Blocking is permanent, and they aren't told. Reports go to the people running SameTune.</small>
+              <small>Permanent. They aren't told.</small>
             </form>
           </details>
         </div>
@@ -549,9 +525,8 @@ export function matches({ list, view, counts, searching = false, reportReasons =
 export function preview({ list, draft, email = '', error = null }) {
   const save = `
     <section class="card save-box" id="save">
-      <h2>${list.length ? 'Save your profile to keep them' : 'Save your profile'}</h2>
-      <p>Nothing is saved yet. To keep your profile, be found by others and hear about new matches, enter your email.
-        We send you a link and a 6-digit code. No password needed.</p>
+      <h2>Save your profile</h2>
+      <p>To connect and hear about new matches. Nothing is saved until then.</p>
       ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
       <form method="post" action="/start/save" class="paste-form">
         <input type="hidden" name="draft" value="${h(draft)}">
@@ -559,7 +534,6 @@ export function preview({ list, draft, email = '', error = null }) {
           placeholder="you@example.com" aria-label="Email address">
         <button class="btn">Save my profile</button>
       </form>
-      <p class="muted small">Your email is only used to log in and, if you want, to tell you about matches. Nobody else sees it.</p>
       <form method="post" action="/start/edit">
         <input type="hidden" name="draft" value="${h(draft)}">
         <button class="link">Change my answers</button>
@@ -571,16 +545,14 @@ export function preview({ list, draft, email = '', error = null }) {
     <h1>Your possible musical soulmates</h1>
     <section class="card narrow center">
       <h2>No soulmates here yet</h2>
-      <p>Nobody fits you well enough right now. Save your profile and we'll look again every time someone joins.</p>
-      <p class="muted">Tip: share SameTune with friends. Every new person improves everyone's chances.</p>
+      <p>Save your profile and we'll keep looking.</p>
     </section>
     ${save}`;
   }
 
   return `
   <h1>Your possible musical soulmates</h1>
-  <p class="muted">${list.length} ${list.length === 1 ? 'person fits' : 'people fit'} you right now. Save your profile to say
-    "I'd like to connect" and to hear about new matches.</p>
+  <p class="muted">${list.length} ${list.length === 1 ? 'person fits' : 'people fit'} you right now.</p>
   ${save}
   <div class="matches">
     ${list.map((m, i) => {

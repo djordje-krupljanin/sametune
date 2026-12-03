@@ -323,12 +323,12 @@ document.querySelectorAll('[data-wrapped]').forEach((box) => {
         const twinFields = ['city', 'age', 'zodiac', 'listenTime', 'sinceYear'].filter((k) => twin[k] !== null).length;
         if (overview.artists.length >= 2) messages.push(await fillOverview(overview));
         else if (twinFields >= 3) messages.push(await fillTwin(twin));
-        else messages.push(`Screenshot ${i + 1}: we couldn't read a Wrapped summary or Audio Twin on it.`);
+        else messages.push(`Couldn't read screenshot ${i + 1}.`);
       }
-      say(messages.filter(Boolean).join(' ') + ' Please check everything below before saving.');
+      say(messages.filter(Boolean).join(' ') + ' Please check the form.');
     } catch (err) {
       console.error(err);
-      say('Sorry, reading the screenshot didn\'t work on this device. Please fill in the form by hand.');
+      say('Sorry, that didn\'t work on this device. Please fill in the form by hand.');
     }
     input.value = ''; // the same picture can be picked again
   });

@@ -192,12 +192,12 @@ function loggedIn(req, res, result) {
     users.acceptTerms(user.id); // agreed to on the form, before seeing the matches
     queueMatching(user.id);
     user = users.getUser(user.id);
-    req.session.flash = 'Your profile is saved. We\'ll keep looking for matches and let you know.';
+    req.session.flash = 'Your profile is saved.';
   } else if (draft) {
     // Never overwrite an existing profile from an email someone else may have asked for
-    req.session.flash = 'You already have a profile, so we kept it. You can change it on "My profile".';
+    req.session.flash = 'You already have a profile, so we kept it.';
   } else if (result.created) {
-    req.session.flash = 'Your account is created. Now tell us about the music you love: your Wrapped screenshots make it quick.';
+    req.session.flash = 'Your account is created. Now fill in your profile.';
   }
   res.redirect(nextStep(user));
 }
@@ -287,7 +287,7 @@ app.post('/spotify', requireUser, strictLimit(), async (req, res, next) => {
     }
     const user = connectSpotify(req, res, playlist.owner);
     if (!user) return; // a page explaining why was already shown
-    req.session.flash = `Done! Your Spotify account @${user.spotify_id} is verified. You can delete the "${name}" playlist now, and say "I'd like to connect" to your matches.`;
+    req.session.flash = `Verified as @${user.spotify_id}! You can delete the "${name}" playlist now.`;
     res.redirect(nextStep(user));
   } catch (err) {
     next(err);
@@ -530,7 +530,7 @@ app.post('/start/save', strictLimit(), (req, res) => {
   const p = readDraft(req.body.draft);
   if (!p) {
     return render(req, res, 'Please try again', views.message('That took a bit too long',
-      'Please fill in your profile again: it only takes a moment with your screenshots.', { href: '/start', label: 'Start again' }), 400);
+      'Please fill in your profile again.', { href: '/start', label: 'Start again' }), 400);
   }
   const email = normalEmail(req.body.email);
   if (!looksLikeEmail(email)) {
@@ -661,7 +661,7 @@ app.post('/matches/:id/respond', requireUser, (req, res) => {
   const value = req.body.answer === 'yes' ? 1 : -1;
   // Saying yes can lead to sharing a Spotify username, so the account must be proven first
   if (value === 1 && !req.user.confirmed) {
-    req.session.flash = 'One last step before you can connect: show us your Spotify account is really yours.';
+    req.session.flash = 'Verify your Spotify first. It takes a minute.';
     return res.redirect('/spotify');
   }
   const iAmA = m.user_a === me;
