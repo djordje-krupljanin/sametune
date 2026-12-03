@@ -89,9 +89,9 @@ Checked on 2 December 2026:
 
 - [x] 🔴 **Privacy policy that's actually complete.** ✅ Written (`/privacy`, text in `src/legal.js`): who runs it,
       what's stored, legal bases, who sees what, providers, retention, rights, cookies, age.
-- [ ] 🔴 **Fill in who runs it** in the settings file: `OPERATOR_NAME`, `CONTACT_EMAIL`, `OPERATOR_COUNTRY`,
+- [ ] 🔴 **Fill in who runs it** in the settings file: `OPERATOR_NAME`, `OPERATOR_COUNTRY`,
       `SOURCE_URL`, `HOSTING_PROVIDER`, `EMAIL_PROVIDER` (and `OPERATOR_ADDRESS` if your country requires one).
-      Until then the pages show a red "not filled in yet".
+      Until then the pages show a red "not filled in yet". (`CONTACT_EMAIL` is already support@sametune.app.)
 - [ ] 🟡 **Have the legal texts read once by someone who knows the rules** (a law student friend, a
       volunteer legal clinic…). They're a solid standard for a hobby project, but they're not legal advice.
 - [x] 🔴 **Contact details / imprint.** ✅ `/about` page shows name, optional address and email from the settings.
@@ -111,8 +111,9 @@ Checked on 2 December 2026:
 - [ ] 🟡 **The name "SameTune".** Renamed from "Soundmate" on 3 December 2026, because that name was taken
       (Soundmate Ltd. audio apps, a "Soundmate-Live" social app, a "SOUND-MATE" US trademark).
       A quick web search found nothing called "SameTune" (app, music service or trademark).
-      → Before you print anything or buy a domain: check sametune.com / .app / .org, the app stores, the EU trademark
-        database (euipo.europa.eu, "eSearch plus") and your own country's register.
+      ✅ Domain **sametune.app** bought on 3 December 2026; GitHub repository renamed to `sametune`.
+      → Before you print anything: check the app stores, the EU trademark database (euipo.europa.eu,
+        "eSearch plus") and your own country's register.
 ## 4. Product (will people actually find a match?)
 
 - [ ] 🔴 **Empty start ("cold start").** With few users, almost nobody gets a match, and people who see
@@ -143,7 +144,7 @@ Checked on 2 December 2026:
       → Turn on the hosting provider's backups, or copy them elsewhere regularly.
       → Try restoring a backup once, so you know it works.
 - [ ] 🟡 **Monitoring.** Nobody notices if the site goes down.
-      → Free uptime monitor (e.g. UptimeRobot, Better Stack) on `https://your-domain/healthz`, alerting you by email.
+      → Free uptime monitor (e.g. UptimeRobot, Better Stack) on `https://sametune.app/healthz`, alerting you by email.
 - [ ] 🟡 **Security updates for the app's packages.** Ubuntu updates itself, but the app's npm packages don't.
       → Run `npm audit` and update now and then (e.g. monthly), then `sametune update`.
 - [ ] 🟡 **Email limits.** Free email plans have daily limits (often a few hundred a day). With more users,

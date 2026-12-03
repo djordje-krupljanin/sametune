@@ -136,12 +136,12 @@ Production settings:
 
 ```
 NODE_ENV=production
-BASE_URL=https://your-domain.example
+BASE_URL=https://sametune.app
 SESSION_SECRET=<long random string>
 DEV_FAKE_LOGIN=0
 ```
 
-…and add `https://your-domain.example/callback` as a redirect URI in the Spotify dashboard.
+…and add `https://sametune.app/callback` as a redirect URI in the Spotify dashboard.
 
 Email is needed online: people sign up and log in with an email link. Any SMTP account works (e.g. a free Brevo account or a Gmail
 app password); without one, emails are only printed to the server log.

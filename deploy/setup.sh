@@ -4,7 +4,7 @@
 # Run on the server as root:
 #   bash setup.sh <your-domain> <git-repo-url>
 # Example:
-#   bash setup.sh sametune.example.com https://github.com/you/sametune.git
+#   bash setup.sh sametune.app https://github.com/djordje-krupljanin/sametune.git
 #
 # Safe to run again: it skips or updates what's already there.
 set -euo pipefail
@@ -110,8 +110,8 @@ SPOTIFY_CLIENT_SECRET=
 SPOTIFY_LOGIN=0
 
 # Shown on the About, Privacy and Terms pages
-CONTACT_EMAIL=
-# Login emails (comma-separated) of people who may handle reports at https://your-domain/moderate
+CONTACT_EMAIL=support@sametune.app
+# Login emails (comma-separated) of people who may handle reports at https://sametune.app/moderate
 MODERATOR_EMAILS=
 # --- Who runs it (shown on the About, Privacy and Terms pages) ---
 OPERATOR_NAME=
@@ -133,7 +133,7 @@ SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=
 SMTP_PASS=
-MAIL_FROM=
+MAIL_FROM="SameTune <hello@sametune.app>"
 
 DATABASE_PATH=$DATA_DIR/sametune.db
 BACKUP_DIR=$DATA_DIR/backups

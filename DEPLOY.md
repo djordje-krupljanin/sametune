@@ -44,16 +44,17 @@ copies outside the server, on top of the nightly database backups.
 
 ## 2. Get a domain and point it at the server
 
-Buy a domain at any registrar (Cloudflare, Porkbun, Namecheap, Simply.com…), then in its DNS settings add:
+The domain is **sametune.app** (bought 3 December 2026). In the registrar's DNS settings add:
 
 | Type | Name | Value |
 |---|---|---|
 | A | `@` (the domain itself) | your server's IPv4 address |
 | AAAA | `@` | your server's IPv6 address (if it has one) |
 
-Free alternative: a subdomain from [DuckDNS](https://www.duckdns.org) (e.g. `sametune.duckdns.org`).
+`.app` domains only work over HTTPS (browsers enforce it). That's fine: the setup script gets a free HTTPS
+certificate automatically. Just don't expect `http://sametune.app` to work before the server is running.
 
-Wait until `ping your-domain` shows your server's IP. This usually takes a few minutes, sometimes up to an hour.
+Wait until `ping sametune.app` shows your server's IP. This usually takes a few minutes, sometimes up to an hour.
 
 ## 3. Run the setup script
 
@@ -70,7 +71,7 @@ curl -fsSLO https://raw.githubusercontent.com/YOU/sametune/main/deploy/setup.sh
 ```
 
 ```bash
-bash setup.sh your-domain.com https://github.com/YOU/sametune.git
+bash setup.sh sametune.app https://github.com/djordje-krupljanin/sametune.git
 ```
 
 It takes a few minutes. It:
@@ -87,7 +88,7 @@ It takes a few minutes. It:
 nano /etc/sametune/sametune.env
 ```
 
-Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `CONTACT_EMAIL`, `OPERATOR_NAME`,
+Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `OPERATOR_NAME`,
 `OPERATOR_COUNTRY`, `SOURCE_URL` and `HOSTING_PROVIDER` (plus `EMAIL_PROVIDER` once you set up email).
 The About, Privacy and Terms pages use them; until they're filled in, those pages show a red "not filled in yet". Save with Ctrl+O, Enter, Ctrl+X. Then:
 
@@ -101,7 +102,7 @@ In your app on [developer.spotify.com/dashboard](https://developer.spotify.com/d
 Nothing else is needed: the playlist check and artist search only use the Client ID and secret.
 
 Only if you turn on `SPOTIFY_LOGIN=1` ("Log in with Spotify"):
-- **Redirect URIs:** add `https://your-domain.com/callback` (you can keep the `127.0.0.1` one for local testing)
+- **Redirect URIs:** add `https://sametune.app/callback` (you can keep the `127.0.0.1` one for local testing)
 - **User Management:** add the Spotify accounts (name + the email of their Spotify account) that may use it, at most 5 in development mode
 
 ## 6. Email (required)
@@ -119,14 +120,14 @@ links only go to the server log (fine for testing on your own computer, not for 
    SMTP_PORT=587
    SMTP_USER=...
    SMTP_PASS=...
-   MAIL_FROM="SameTune <hello@your-domain.com>"
+   MAIL_FROM="SameTune <hello@sametune.app>"
    ```
 4. Run `sametune restart`, then test with `sametune digest`.
 
 ## 7. Check that everything works
 
-- [ ] `https://your-domain.com` opens with a padlock
-- [ ] `https://your-domain.com/healthz` says `ok`
+- [ ] `https://sametune.app` opens with a padlock
+- [ ] `https://sametune.app/healthz` says `ok`
 - [ ] **Sign up** with your email, open the link, connect Spotify with the playlist, pick artists, fill in both profiles
 - [ ] `sametune status` shows the site running and both timers scheduled
 - [ ] `sametune backup` writes a backup
@@ -194,10 +195,10 @@ systemctl start sametune
 | Problem | Try |
 |---|---|
 | Site doesn't load | `sametune status`, then `sametune logs` |
-| No padlock / HTTPS error | Does the domain point to the server (`ping your-domain.com`)? Then `journalctl -u caddy -n 50` |
+| No padlock / HTTPS error | Does the domain point to the server (`ping sametune.app`)? Then `journalctl -u caddy -n 50` |
 | "We couldn't open that playlist" | The playlist must be public: in Spotify, ⋯ → Make public (or Add to profile) |
 | Every playlist check fails, or artist search finds nothing | `sametune logs`. Check `SPOTIFY_CLIENT_ID`/`SECRET`, and that your Spotify Premium is active |
 | No login link arrives by email | Links only go to addresses confirmed on the profile. Check the SMTP settings (`sametune digest`) |
-| With `SPOTIFY_LOGIN=1`: "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://your-domain.com/callback` |
+| With `SPOTIFY_LOGIN=1`: "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://sametune.app/callback` |
 | With `SPOTIFY_LOGIN=1`: "SameTune is in a closed test" | In development mode they must be added under User Management (max 5) |
 | No emails arrive | `sametune digest` and look for errors. Check the SMTP settings and the domain verification |
