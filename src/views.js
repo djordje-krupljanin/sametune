@@ -393,7 +393,7 @@ function wrappedFill() {
         <span class="btn">Pick screenshots</span>
       </label>
       <p class="wrapped-status" role="status" aria-live="polite"></p>
-      <p class="muted small">English or German Wrapped. The first time takes a few seconds.</p>
+      <p class="muted small">Reads English Wrapped. Other languages: just fill in the form yourself. The first time takes a few seconds.</p>
     </section>`;
 }
 

@@ -241,8 +241,8 @@ export function faq() {
       add with the search.</p>`)}
     ${q('Are my screenshots uploaded?', `<p>No. They are read in your browser and never leave your device. The first time,
       your device downloads the text reader (about 8 MB) from SameTune itself.</p>`)}
-    ${q('It didn\'t read my screenshot.', `<p>It works with Wrapped in English and German. Use the original screenshot (not
-      cropped or filtered). If it still doesn't work, just fill in the form by hand.</p>`)}
+    ${q('It didn\'t read my screenshot.', `<p>It reads Wrapped in English. Use the original screenshot (not cropped or
+      filtered). Wrapped in another language, or still not working? Just fill in the form yourself.</p>`)}
 
     <h2>Spotify and the playlist</h2>
     ${q('When do I have to verify my Spotify account?', `<p>Before you say "I'd like to connect" to a match. You can fill in
