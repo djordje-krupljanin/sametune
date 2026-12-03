@@ -124,7 +124,7 @@ legend { font-weight: 700; padding: 0 6px; }
 .profile-block legend { font-size: 1.05rem; }
 .profile-block legend .muted { font-weight: 400; font-size: .9rem; }
 .profile-block .form { margin-top: 4px; }
-.twin { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+.soulmate { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
 .fixed { font-weight: 400; padding: .6em .7em; border-radius: 10px; background: var(--accent-soft); }
 .range { display: flex; align-items: center; gap: 8px; font-weight: 400; }
 .label { display: block; font-weight: 600; margin-bottom: 6px; }
@@ -208,3 +208,9 @@ nav .btn.small-btn { color: var(--accent-text); }
 .why h2 { font-size: 1rem; margin-top: 0; }
 .why p { margin: .4em 0; }
 .fixed-line { margin: 4px 0; }
+/* The small text under a form (e.g. on the sign-up page) needs room above it */
+form + p.small, form + p.muted.small { margin-top: 14px; }
+/* FAQ */
+details.faq { border-bottom: 1px solid var(--line); padding: 10px 0; }
+details.faq summary { cursor: pointer; font-weight: 600; color: var(--heading); }
+details.faq div { padding: 4px 0 0; }

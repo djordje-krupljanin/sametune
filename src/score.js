@@ -1,17 +1,18 @@
 // Pure scoring functions (0–100). Both searches run for every pair:
 //
 //   scorePair   → "someone like me": compared with my own profile, using where people LIVE NOW
-//   scoreWanted → "someone I describe": compared with my twin profile, using their SPOTIFY country
+//   scoreWanted → "someone I describe": compared with the soulmate I described (optional; every
+//                 criterion in it is optional too, and only the ones filled in count)
 //
 // Points per criterion (same weights in both searches):
-//   Artists ............... up to 40  (always required: shared artist, or the twin artist I asked for)
+//   Artists ............... up to 40  (always required: a shared artist, or the artist I asked for)
 //                           "like me" only: shared top genres add 3 each (max 10) to this block, still max 40
-//   Location .............. 25 (like me: same city 25 / same country 10; described: Spotify country 25)
+//   Location .............. 25 (same city 25 / same country 10; described: the city I asked for)
 //   Age ................... 10
 //   Listening time ........ 10
 //   On Spotify since ...... 10 same year / 5 one year apart
 //   Star sign ............. 5
-import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC, genreLabel } from './data.js';
+import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC } from './data.js';
 
 const ZODIAC_NAME = Object.fromEntries(ZODIAC.map(([k, label]) => [k, label.split(' ')[1]]));
 
@@ -76,7 +77,7 @@ export function scorePair(a, b) {
   const genres = sharedGenres(a, b);
   if (genres.length) {
     artistPts += Math.min(10, genres.length * 3);
-    reasons.push(`${genres.length} shared top genre${genres.length === 1 ? '' : 's'}: ${genres.map(genreLabel).join(', ')}`);
+    reasons.push(`${genres.length} shared top genre${genres.length === 1 ? '' : 's'}: ${genres.join(', ')}`);
   }
   let score = Math.min(40, artistPts);
 
@@ -112,9 +113,14 @@ export function scorePair(a, b) {
   return { score: Math.min(100, score), reasons };
 }
 
-// "The twin I describe": how well does candidate `c` fit the twin profile of `me`?
+// "The soulmate I describe": how well does candidate `c` fit the soulmate profile of `me`?
 // Criteria left on "any" (null) don't count, so the score is points earned / points possible.
+// Did this person describe a soulmate at all? Without any criterion, the described search is off.
+export const describesSoulmate = (me) => Boolean(me.twin_city_key || me.twin_age_min != null || me.twin_age_max != null
+  || me.twin_listen_time || me.twin_since_year != null || me.twin_zodiac || me.twin_artist_id);
+
 export function scoreWanted(me, c, year = new Date().getFullYear()) {
+  if (!describesSoulmate(me)) return { score: 0, reasons: [] };
   const shared = sharedArtists(me, c);
   const twinArtist = me.twin_artist_id;
   const hasTwinArtist = Boolean(twinArtist && c.artists.has(twinArtist));
@@ -141,12 +147,15 @@ export function scoreWanted(me, c, year = new Date().getFullYear()) {
   if (shared.length) reasons.push(sharedText(shared, me.artists));
   earned += Math.min(40, artistPts);
 
-  // Location: the country of their Spotify account (not where they live)
-  if (me.twin_country) {
+  // Location: where they live, compared with the city I asked for
+  if (me.twin_city_key) {
     possible += 25;
-    if (c.spotify_country === me.twin_country) {
+    if (c.city_key === me.twin_city_key && c.country === me.twin_country) {
       earned += 25;
-      reasons.push(`Spotify account in ${COUNTRY_NAME[c.spotify_country] || c.spotify_country}`);
+      reasons.push(`Lives in ${c.city}`);
+    } else if (me.twin_country && c.country === me.twin_country) {
+      earned += 10;
+      reasons.push(`Lives in ${COUNTRY_NAME[c.country] || c.country}`);
     }
   }
 

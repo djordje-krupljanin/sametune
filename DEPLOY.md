@@ -51,7 +51,7 @@ Buy a domain at any registrar (Cloudflare, Porkbun, Namecheap, Simply.com…), t
 | A | `@` (the domain itself) | your server's IPv4 address |
 | AAAA | `@` | your server's IPv6 address (if it has one) |
 
-Free alternative: a subdomain from [DuckDNS](https://www.duckdns.org) (e.g. `musictwin.duckdns.org`).
+Free alternative: a subdomain from [DuckDNS](https://www.duckdns.org) (e.g. `sametune.duckdns.org`).
 
 Wait until `ping your-domain` shows your server's IP. This usually takes a few minutes, sometimes up to an hour.
 
@@ -66,25 +66,25 @@ ssh root@YOUR_SERVER_IP
 Then on the server (with your own domain and GitHub URL):
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/YOU/music-twin/main/deploy/setup.sh
+curl -fsSLO https://raw.githubusercontent.com/YOU/sametune/main/deploy/setup.sh
 ```
 
 ```bash
-bash setup.sh your-domain.com https://github.com/YOU/music-twin.git
+bash setup.sh your-domain.com https://github.com/YOU/sametune.git
 ```
 
 It takes a few minutes. It:
 - updates Ubuntu and turns on automatic security updates
 - turns on a firewall (only SSH, HTTP and HTTPS are open)
 - installs Node.js (official, checksum-checked) and Caddy (web server with automatic HTTPS)
-- creates a separate `musictwin` user that runs the site with as few rights as possible
+- creates a separate `sametune` user that runs the site with as few rights as possible
 - downloads the code, creates the settings file with a random secret, and starts everything
 - sets up the nightly backup (03:30) and the daily summary email (08:00, server time = UTC)
 
 ## 4. Fill in the settings
 
 ```bash
-nano /etc/musictwin/musictwin.env
+nano /etc/sametune/sametune.env
 ```
 
 Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `CONTACT_EMAIL`, `OPERATOR_NAME`,
@@ -92,7 +92,7 @@ Fill in at least `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `CONTACT_EMAIL`, 
 The About, Privacy and Terms pages use them; until they're filled in, those pages show a red "not filled in yet". Save with Ctrl+O, Enter, Ctrl+X. Then:
 
 ```bash
-musictwin restart
+sametune restart
 ```
 
 ## 5. Spotify dashboard
@@ -113,7 +113,7 @@ links only go to the server log (fine for testing on your own computer, not for 
    Their free plans have daily limits, which is fine with one summary email per person per day.
 2. **Verify your domain** there. They show 2–3 DNS records (SPF, DKIM, sometimes DMARC); add them at your
    registrar. This keeps the emails out of spam.
-3. Copy their **SMTP** details into `/etc/musictwin/musictwin.env`:
+3. Copy their **SMTP** details into `/etc/sametune/sametune.env`:
    ```
    SMTP_HOST=...
    SMTP_PORT=587
@@ -121,15 +121,15 @@ links only go to the server log (fine for testing on your own computer, not for 
    SMTP_PASS=...
    MAIL_FROM="SameTune <hello@your-domain.com>"
    ```
-4. Run `musictwin restart`, then test with `musictwin digest`.
+4. Run `sametune restart`, then test with `sametune digest`.
 
 ## 7. Check that everything works
 
 - [ ] `https://your-domain.com` opens with a padlock
 - [ ] `https://your-domain.com/healthz` says `ok`
 - [ ] **Sign up** with your email, open the link, connect Spotify with the playlist, pick artists, fill in both profiles
-- [ ] `musictwin status` shows the site running and both timers scheduled
-- [ ] `musictwin backup` writes a backup
+- [ ] `sametune status` shows the site running and both timers scheduled
+- [ ] `sametune backup` writes a backup
 - [ ] The "Test with fake users" button is **not** on the start page (`DEV_FAKE_LOGIN=0`)
 
 ## 8. Before you invite people
@@ -148,54 +148,56 @@ Log in with `ssh root@YOUR_SERVER_IP`, then:
 
 | Command | What it does |
 |---|---|
-| `musictwin status` | Is the site running? When do backups and emails run next? |
-| `musictwin logs` | Live log (Ctrl+C to stop). Reports also show up here. |
-| `musictwin reports` | Open reports from users, grouped per account |
-| `musictwin ban <username> "reason"` | Delete an account and stop that Spotify username from coming back |
-| `musictwin reports --dismiss <username>` | Mark reports as handled without banning |
-| `musictwin backup` | Backup right now |
-| `musictwin update` | Install the newest version from GitHub (makes a backup first) |
-| `musictwin restart` | Restart after changing settings |
+| `sametune status` | Is the site running? When do backups and emails run next? |
+| `sametune logs` | Live log (Ctrl+C to stop). Reports also show up here. |
+| `sametune reports` | Open reports from users, grouped per account |
+| `sametune ban <username> "reason"` | Delete an account and stop that Spotify username from coming back |
+| `sametune reports --dismiss <username>` | Mark reports as handled without banning |
+| `sametune backup` | Backup right now |
+| `sametune update` | Install the newest version from GitHub (makes a backup first) |
+| `sametune restart` | Restart after changing settings |
 
-Check `musictwin reports` regularly, e.g. once a week, more often right after launch.
+Check reports regularly, e.g. once a week, more often right after launch: either with `sametune reports` on the
+server, or on the website at `/moderate`. That page is for the accounts listed in `MODERATOR_EMAILS` in the settings
+file: they see only the open reports (username, how often, why, when) and can dismiss them or ban, nothing else.
 
 ### Updating the site
 
 Change the code on your computer, test it locally (`npm test`, `npm run dev`), push to GitHub, then on the server:
 
 ```bash
-musictwin update
+sametune update
 ```
 
 ### Backups
 
-- Every night a copy of the database goes to `/var/lib/musictwin/backups/`; the last 14 days are kept.
+- Every night a copy of the database goes to `/var/lib/sametune/backups/`; the last 14 days are kept.
 - **Keep copies off the server too.** Turn on the provider's server backups (step 1), and/or copy them to
   your computer now and then:
   ```bash
-  scp -r root@YOUR_SERVER_IP:/var/lib/musictwin/backups ./musictwin-backups
+  scp -r root@YOUR_SERVER_IP:/var/lib/sametune/backups ./sametune-backups
   ```
 
 **Restoring a backup:**
 
 ```bash
-systemctl stop musictwin
-ls /var/lib/musictwin/backups/
-cp /var/lib/musictwin/backups/musictwin-YYYY-MM-DDTHH-MM-SS.db /var/lib/musictwin/musictwin.db
-rm -f /var/lib/musictwin/musictwin.db-wal /var/lib/musictwin/musictwin.db-shm
-chown musictwin:musictwin /var/lib/musictwin/musictwin.db
-systemctl start musictwin
+systemctl stop sametune
+ls /var/lib/sametune/backups/
+cp /var/lib/sametune/backups/sametune-YYYY-MM-DDTHH-MM-SS.db /var/lib/sametune/sametune.db
+rm -f /var/lib/sametune/sametune.db-wal /var/lib/sametune/sametune.db-shm
+chown sametune:sametune /var/lib/sametune/sametune.db
+systemctl start sametune
 ```
 
 ### If something is wrong
 
 | Problem | Try |
 |---|---|
-| Site doesn't load | `musictwin status`, then `musictwin logs` |
+| Site doesn't load | `sametune status`, then `sametune logs` |
 | No padlock / HTTPS error | Does the domain point to the server (`ping your-domain.com`)? Then `journalctl -u caddy -n 50` |
 | "We couldn't open that playlist" | The playlist must be public: in Spotify, ⋯ → Make public (or Add to profile) |
-| Every playlist check fails, or artist search finds nothing | `musictwin logs`. Check `SPOTIFY_CLIENT_ID`/`SECRET`, and that your Spotify Premium is active |
-| No login link arrives by email | Links only go to addresses confirmed on the profile. Check the SMTP settings (`musictwin digest`) |
+| Every playlist check fails, or artist search finds nothing | `sametune logs`. Check `SPOTIFY_CLIENT_ID`/`SECRET`, and that your Spotify Premium is active |
+| No login link arrives by email | Links only go to addresses confirmed on the profile. Check the SMTP settings (`sametune digest`) |
 | With `SPOTIFY_LOGIN=1`: "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://your-domain.com/callback` |
 | With `SPOTIFY_LOGIN=1`: "SameTune is in a closed test" | In development mode they must be added under User Management (max 5) |
-| No emails arrive | `musictwin digest` and look for errors. Check the SMTP settings and the domain verification |
+| No emails arrive | `sametune digest` and look for errors. Check the SMTP settings and the domain verification |

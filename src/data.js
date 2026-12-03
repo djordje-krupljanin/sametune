@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Static option lists for the profile form.
 
 export const ZODIAC = [
@@ -42,20 +43,6 @@ export const COUNTRIES = CODES
   .sort((a, b) => a[1].localeCompare(b[1]));
 export const COUNTRY_NAME = Object.fromEntries(COUNTRIES);
 
-// Suggestions only: people can type any city.
-export const CITIES = [
-  'Amsterdam', 'Athens', 'Atlanta', 'Auckland', 'Austin', 'Bangkok', 'Barcelona', 'Beijing', 'Berlin',
-  'Bogotá', 'Boston', 'Brisbane', 'Brussels', 'Bucharest', 'Budapest', 'Buenos Aires', 'Cairo',
-  'Cape Town', 'Chicago', 'Cologne', 'Copenhagen', 'Dallas', 'Delhi', 'Denver', 'Dubai', 'Dublin',
-  'Edinburgh', 'Frankfurt', 'Gothenburg', 'Hamburg', 'Helsinki', 'Hong Kong', 'Houston', 'Istanbul',
-  'Jakarta', 'Johannesburg', 'Kraków', 'Kyiv', 'Lagos', 'Lima', 'Lisbon', 'London', 'Los Angeles',
-  'Lyon', 'Madrid', 'Manchester', 'Manila', 'Marseille', 'Melbourne', 'Mexico City', 'Miami', 'Milan',
-  'Montreal', 'Mumbai', 'Munich', 'Nairobi', 'New York', 'Oslo', 'Paris', 'Philadelphia', 'Porto',
-  'Prague', 'Rio de Janeiro', 'Rome', 'Rotterdam', 'San Francisco', 'Santiago', 'São Paulo', 'Seattle',
-  'Seoul', 'Singapore', 'Stockholm', 'Sydney', 'Taipei', 'Tokyo', 'Toronto', 'Vancouver', 'Vienna',
-  'Warsaw', 'Zurich', 'Aarhus', 'Odense', 'Aalborg', 'Malmö', 'Bergen',
-];
-
 export function cityKey(city) {
   return String(city || '')
     .normalize('NFD')
@@ -65,34 +52,52 @@ export function cityKey(city) {
     .trim();
 }
 
-// Top genres, as Spotify names them (e.g. in Wrapped). Spotify has thousands of tiny genres and no longer
-// offers a list through its API, so this is a fixed list of common ones. Keys are Spotify's own lowercase names.
-export const GENRE_GROUPS = [
-  ['Pop', ['pop', 'dance pop', 'indie pop', 'art pop', 'electropop', 'synthpop', 'dream pop', 'bedroom pop', 'hyperpop',
-    'alt z', 'chamber pop', 'k-pop', 'j-pop', 'latin pop', 'danish pop', 'swedish pop', 'norwegian pop', 'german pop',
-    'french pop', 'italian pop', 'spanish pop', 'dutch pop', 'uk pop', 'schlager', 'show tunes']],
-  ['Rock', ['rock', 'alternative rock', 'indie rock', 'modern rock', 'classic rock', 'hard rock', 'soft rock', 'garage rock',
-    'psychedelic rock', 'progressive rock', 'folk rock', 'post-punk', 'punk', 'pop punk', 'emo', 'grunge', 'shoegaze',
-    'new wave', 'permanent wave', 'britpop']],
-  ['Metal', ['metal', 'heavy metal', 'alternative metal', 'nu metal', 'metalcore', 'death metal', 'black metal', 'doom metal']],
-  ['Hip hop and rap', ['hip hop', 'rap', 'pop rap', 'trap', 'melodic rap', 'conscious hip hop', 'east coast hip hop',
-    'west coast rap', 'southern hip hop', 'uk hip hop', 'drill', 'uk drill', 'grime', 'german hip hop', 'french hip hop',
-    'danish hip hop', 'swedish hip hop']],
-  ['R&B, soul and funk', ['r&b', 'contemporary r&b', 'alternative r&b', 'neo soul', 'soul', 'funk', 'disco', 'motown', 'gospel']],
-  ['Electronic and dance', ['electronic', 'edm', 'house', 'deep house', 'tech house', 'progressive house', 'techno',
-    'melodic techno', 'trance', 'drum and bass', 'dubstep', 'uk garage', 'big room', 'electro', 'ambient', 'downtempo',
-    'trip hop', 'lo-fi beats', 'chillwave', 'synthwave', 'idm']],
-  ['Folk, country and singer-songwriter', ['indie folk', 'folk', 'singer-songwriter', 'americana', 'country',
-    'contemporary country', 'country pop', 'bluegrass']],
-  ['Latin', ['latin', 'reggaeton', 'urbano latino', 'trap latino', 'bachata', 'salsa', 'cumbia', 'regional mexican',
-    'corridos tumbados', 'sertanejo', 'mpb', 'funk carioca']],
-  ['African and Caribbean', ['afrobeats', 'afropop', 'amapiano', 'dancehall', 'reggae']],
-  ['Jazz, blues and classical', ['jazz', 'contemporary jazz', 'smooth jazz', 'blues', 'classical', 'orchestral',
-    'neoclassical', 'opera']],
-  ['Film, games and more', ['soundtrack', 'video game music', 'anime', 'worship', "children's music", 'comedy']],
-];
-export const GENRES = GENRE_GROUPS.flatMap(([, list]) => list);
+const readJson = (file) => JSON.parse(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+// For searching only: also finds "Århus" when someone types "Aarhus" (Danish/Norwegian å = aa)
+const searchKey = (s) => cityKey(s).replace(/aa/g, 'a').replace(/ø/g, 'o').replace(/æ/g, 'ae');
+
+// ---------- Cities ----------
+// Every city with 50,000+ people, with its country, biggest first. From GeoNames (geonames.org, CC BY 4.0).
+// People pick the closest big city and the country follows from it.
+const CITY_LIST = readJson('./cities.json').map(([name, country]) => ({
+  name, country, label: `${name}, ${COUNTRY_NAME[country] || country}`, key: searchKey(name),
+}));
+const CITY_BY_LABEL = new Map(CITY_LIST.map((c) => [c.label.toLowerCase(), c]));
+
+// Up to `limit` cities whose name starts with (or else contains) the search text, biggest first
+export function searchCities(q, limit = 8) {
+  const k = searchKey(q);
+  if (k.length < 2) return [];
+  const starts = CITY_LIST.filter((c) => c.key.startsWith(k));
+  const rest = starts.length >= limit ? [] : CITY_LIST.filter((c) => !c.key.startsWith(k) && c.key.includes(k));
+  return [...starts, ...rest].slice(0, limit).map(({ name, country, label }) => ({ name, country, label }));
+}
+
+// "Copenhagen, Denmark" (as picked from the suggestions) -> { name, country }. A bare city name works
+// too and gets the biggest city with that name. null if it isn't in the list.
+export function findCity(text) {
+  const t = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!t) return null;
+  const exact = CITY_BY_LABEL.get(t.toLowerCase());
+  if (exact) return { name: exact.name, country: exact.country, label: exact.label };
+  const k = searchKey(t);
+  const byName = CITY_LIST.find((c) => c.key === k);
+  return byName ? { name: byName.name, country: byName.country, label: byName.label } : null;
+}
+
+export const cityLabel = (name, country) => (name ? (country ? `${name}, ${COUNTRY_NAME[country] || country}` : name) : '');
+
+// ---------- Top genres ----------
+// Spotify's own genre names (about 6,300, most listened first), from "Every Noise at Once"
+// (everynoise.com), which catalogued them. Spotify no longer offers a genre list through its API.
+export const GENRES = readJson('./genres.json');
 export const GENRE_SET = new Set(GENRES);
-// "dance pop" -> "Dance Pop", "r&b" -> "R&B"
-export const genreLabel = (g) => g.replace(/(^|[\s-])([a-z])/g, (m, sep, c) => sep + c.toUpperCase()).replace(/R&b/g, 'R&B').replace(/^Edm$/, 'EDM').replace(/^Idm$/, 'IDM').replace(/^Mpb$/, 'MPB').replace(/^Uk /, 'UK ').replace(/^K-pop$/, 'K-Pop').replace(/^J-pop$/, 'J-Pop');
 export const MAX_GENRES = 5;
+
+export function searchGenres(q, limit = 10) {
+  const k = String(q || '').trim().toLowerCase();
+  if (k.length < 2) return [];
+  const starts = GENRES.filter((g) => g.startsWith(k) || g.includes(' ' + k));
+  const rest = starts.length >= limit ? [] : GENRES.filter((g) => g.includes(k) && !starts.includes(g));
+  return [...starts, ...rest].slice(0, limit);
+}

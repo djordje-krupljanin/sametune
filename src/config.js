@@ -15,6 +15,8 @@ export const config = {
   sourceUrl: env.SOURCE_URL || '',                  // link to the GitHub repository
   hostingProvider: env.HOSTING_PROVIDER || '',      // e.g. "Hetzner Online GmbH (Germany)"
   emailProvider: env.EMAIL_PROVIDER || '',          // e.g. "Brevo (France)"
+  // Accounts (by confirmed email) that may see and handle reports at /moderate. Nothing else of the database.
+  moderatorEmails: new Set(String(env.MODERATOR_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)),
   backupDir: env.BACKUP_DIR || 'backups',
   backupKeepDays: Number(env.BACKUP_KEEP_DAYS ?? 14),
   baseUrl: (env.BASE_URL || `http://127.0.0.1:${port}`).replace(/\/$/, ''),

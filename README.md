@@ -1,10 +1,10 @@
 # SameTune
 
-Find your music twin: someone who listens exactly like you.
+Find your musical soulmate: someone who listens to the same tunes as you.
 
-People show that a Spotify account is theirs (with a playlist, no login needed), pick the artists
-they love, fill in a few details (closest big city, country, age, star sign, usual listening time,
-on Spotify since, favourite artist) and get notified when someone scores as a likely twin. The more people join, the better everyone's chances.
+People sign up with their email, show that a Spotify account is theirs (with a playlist, no Spotify
+login needed), pick the artists and genres they love, fill in a few details and get notified when
+someone scores as a likely musical soulmate. The more people join, the better everyone's chances.
 
 Open source (MIT), non-commercial, no ads, no tracking.
 Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
@@ -20,23 +20,23 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
    your verified Spotify username. Each Spotify account can be connected to one SameTune account.
    This works for any number of users; see "Spotify limits" below for why there's no Spotify login.
 3. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
-4. **Two profiles**, both filled in by everyone:
-   - **About you**: where you live now (closest big city, country), the country of your Spotify
-     account (chosen in the form; Spotify stopped providing it to new apps in 2026), age, star sign,
-     listening time, on Spotify since, favourite artist, and optionally up to 5 top genres from
-     your Spotify Wrapped 2026 (picked from a list of Spotify genre names).
-   - **Your twin**: the person you'd love to find: Spotify account country, age range, star sign
-     (or any), listening time, on Spotify since (or any), an artist they love.
-5. **Both searches always run** for every pair:
-   - **Someone like me** compares your profile with theirs, using where you both **live now**.
-   - **Someone I describe** compares your twin description with their profile, using the country
-     of their **Spotify account** (Spotify only stores a country, not a city).
+4. **Two profiles**:
+   - **About you** (required): the closest big city to where you live (picked from a list of
+     12,000+ cities; the country comes with it), age, star sign, listening time, on Spotify since,
+     favourite artist, and optionally up to 5 top genres from your Spotify Wrapped 2026 (searched
+     among Spotify's ~6,300 genre names).
+   - **Your soulmate** (optional): the person you'd love to find: city, age range, star sign,
+     listening time, on Spotify since, an artist both of you listen to. Anything left empty means
+     "any"; leaving it all empty turns the "someone I describe" search off.
+5. **Both searches run** for every pair:
+   - **Someone like me** compares your profile with theirs.
+   - **Someone I describe** compares your soulmate description with their profile.
 6. **Matching** runs every time someone saves their profile or logs in. Only people who share
-   at least one artist (or love the twin artist you asked for) are compared, which keeps it fast
+   at least one artist (or love the artist you asked for) are compared, which keeps it fast
    with lots of users.
 7. **Matches page** (your start page once logged in) shows the **highest score** per person,
-   closest twin first, with a filter: **Both / Someone like me / Someone I describe**. If someone
-   else's twin description fits you, you see them too ("They're looking for someone like you").
+   closest match first, with a filter: **Both / Someone like me / Someone I describe**. If someone
+   else's soulmate description fits you, you see them too ("They're looking for someone like you").
 8. **Notification** in the app (badge on "Matches") and optionally by email.
 9. **You decide what to share**: usernames are never shown automatically. Once both people say
    "I'd like to connect", each can choose to share their Spotify username (and stop sharing again),
@@ -48,14 +48,14 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
 |---|---|
 | Shared artists (required: no shared artist means no match) | up to 40 (4 per shared artist, max 20, +20 same favourite / +10 favourite in other's top list) |
 | Shared top genres from Spotify Wrapped (optional, "someone like me" only) | +3 each, max 10, counted inside the same 40 |
-| Location. Like me: same city / same country you live in. Described: Spotify account country | 25 / 10 · 25 |
+| Location: same city / same country (described: compared with the city you asked for) | 25 / 10 |
 | Age gap 0 / ≤2 / ≤5 years | 10 / 7 / 4 |
 | Same usual listening time | 10 |
 | On Spotify since: same year / 1 year apart | 10 / 5 |
 | Same star sign | 5 |
 
-For **"Someone I describe"** the same weights are used, but compared with the described twin.
-Star sign and "since" can be "any"; those don't count, so the score is the points earned out of the
+For **"Someone I describe"** the same weights are used, but compared with the described soulmate.
+Everything there is optional; empty fields don't count, so the score is the points earned out of the
 points possible (an age inside your range gets full points, within 2 years of it gets some).
 
 A pair is shown once any of its scores reaches `MATCH_THRESHOLD` (default 60). Tweak the
@@ -119,7 +119,7 @@ npm test
 
 **Follow [DEPLOY.md](DEPLOY.md)** for the step-by-step guide. The `deploy/` folder has a setup script for a
 fresh Ubuntu server: HTTPS, firewall, background service, nightly backups, daily summary emails,
-and a `musictwin` command for reports, bans and updates.
+and a `sametune` command for reports, bans and updates.
 
 ### Overview
 

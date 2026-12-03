@@ -3,13 +3,13 @@ Description=SameTune nightly database backup
 
 [Service]
 Type=oneshot
-User=musictwin
-Group=musictwin
-WorkingDirectory=/opt/musictwin/app
-EnvironmentFile=/etc/musictwin/musictwin.env
+User=sametune
+Group=sametune
+WorkingDirectory=/opt/sametune/app
+EnvironmentFile=/etc/sametune/sametune.env
 ExecStart=/usr/local/bin/node --no-warnings=ExperimentalWarning scripts/backup.js
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/musictwin
+ReadWritePaths=/var/lib/sametune

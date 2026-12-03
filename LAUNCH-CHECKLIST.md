@@ -75,7 +75,7 @@ Checked on 2 December 2026:
       → Consider showing an age range ("25–29") instead of the exact age, and only the country for small cities.
 - [x] 🔴 **Email addresses aren't verified.** ✅ Done: nobody gets emails until they click a confirmation link
       (valid 48 hours, "send again" button on the profile). A changed address must be confirmed again.
-- [ ] 🔴 **Who handles reports, and how fast?** There's a `musictwin reports` command but no alerts.
+- [ ] 🔴 **Who handles reports, and how fast?** There's a `sametune reports` command and a `/moderate` page for the accounts in `MODERATOR_EMAILS` (they only see open reports), but no alerts.
       → Decide how often you check (daily right after launch), and write on the privacy page where people
         can turn for urgent problems.
 - [ ] 🟡 **Fake profiles.** Spotify accounts are free and quick to create, so a banned person can come back
@@ -113,10 +113,10 @@ Checked on 2 December 2026:
       A quick web search found nothing called "SameTune" (app, music service or trademark).
       → Before you print anything or buy a domain: check sametune.com / .app / .org, the app stores, the EU trademark
         database (euipo.europa.eu, "eSearch plus") and your own country's register.
-## 4. Product (will people actually find a twin?)
+## 4. Product (will people actually find a match?)
 
 - [ ] 🔴 **Empty start ("cold start").** With few users, almost nobody gets a match, and people who see
-      "No twins yet" don't come back.
+      "No soulmates here yet" don't come back.
       → Launch in one city, school, university or community first, so people are close together.
       → Say clearly that it gets better as more people join, and that they'll get an email when someone is found.
 - [ ] 🟡 **Very popular artists make everyone look alike.** Sharing Taylor Swift says less than sharing
@@ -145,7 +145,7 @@ Checked on 2 December 2026:
 - [ ] 🟡 **Monitoring.** Nobody notices if the site goes down.
       → Free uptime monitor (e.g. UptimeRobot, Better Stack) on `https://your-domain/healthz`, alerting you by email.
 - [ ] 🟡 **Security updates for the app's packages.** Ubuntu updates itself, but the app's npm packages don't.
-      → Run `npm audit` and update now and then (e.g. monthly), then `musictwin update`.
+      → Run `npm audit` and update now and then (e.g. monthly), then `sametune update`.
 - [ ] 🟡 **Email limits.** Free email plans have daily limits (often a few hundred a day). With more users,
       the summary emails go over that.
       → Watch the provider's dashboard and budget for a paid plan if it grows.
@@ -173,7 +173,7 @@ Checked on 2 December 2026:
 
 - [ ] 🟡 **How will people find it?** It only works with many users in the same places.
       Plan where you announce it: friends, communities, a subreddit, local music groups, social media.
-- [ ] 🟢 **Easy sharing:** a "share SameTune" link or image after sign-up ("I just joined to find my music twin").
+- [ ] 🟢 **Easy sharing:** a "share SameTune" link or image after sign-up ("I just joined to find my musical soulmate").
 
 ---
 

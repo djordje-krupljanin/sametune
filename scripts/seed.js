@@ -11,12 +11,11 @@ const rand = rng(42);
 const pick = (list) => list[Math.floor(rand() * list.length)];
 
 const PLACES = [
-  ['Copenhagen', 'DK'], ['Copenhagen', 'DK'], ['Aarhus', 'DK'], ['Berlin', 'DE'],
+  ['Copenhagen', 'DK'], ['Copenhagen', 'DK'], ['Århus', 'DK'], ['Berlin', 'DE'],
   ['London', 'GB'], ['Amsterdam', 'NL'], ['Stockholm', 'SE'],
 ];
-const COUNTRIES = ['DK', 'DE', 'GB', 'NL', 'SE'];
 // A small pool, so fake users share genres often enough to see it in the match reasons
-const SEED_GENRES = ['indie pop', 'alternative rock', 'hip hop', 'electronic', 'art pop', 'r&b', 'shoegaze', 'techno'];
+const SEED_GENRES = ['indie pop', 'alternative rock', 'hip hop', 'electronica', 'art pop', 'r&b', 'shoegaze', 'techno'];
 const HANDLES = ['luna', 'max', 'freja', 'noah', 'ida', 'oscar', 'alma', 'emil', 'clara', 'felix', 'nora', 'leo'];
 
 const ids = [];
@@ -26,13 +25,12 @@ for (let i = 0; i < count; i++) {
   confirmUser(user.id);
   const top = getTopArtists(user.id);
   const [city, country] = pick(PLACES);
+  const [twinCity, twinCountry] = pick(PLACES);
   const ageMin = 20 + Math.floor(rand() * 12);
   saveProfile(user.id, {
     city,
     city_key: cityKey(city),
     country,
-    // About a quarter moved abroad but kept their Spotify account in another country
-    spotify_country: rand() < 0.25 ? pick(COUNTRIES) : country,
     birth_year: 1988 + Math.floor(rand() * 18),
     zodiac: pick(ZODIAC)[0],
     listen_time: pick(LISTEN_TIMES)[0],
@@ -42,8 +40,9 @@ for (let i = 0; i < count; i++) {
     // Two thirds give 1-5 top genres, the rest none (genres are optional)
     genres: rand() < 0.67 ? [...new Set(Array.from({ length: 1 + Math.floor(rand() * 5) }, () => pick(SEED_GENRES)))] : [],
     fav: top[Math.floor(rand() * 3)],
-    twin: {
-      country: pick(COUNTRIES),
+    // Two thirds describe a soulmate (it's optional), the rest leave it empty
+    twin: rand() < 0.34 ? {} : {
+      ...(rand() < 0.5 ? { city: twinCity, city_key: cityKey(twinCity), country: twinCountry } : {}),
       age_min: ageMin,
       age_max: ageMin + 6 + Math.floor(rand() * 6),
       zodiac: rand() < 0.3 ? pick(ZODIAC)[0] : null,

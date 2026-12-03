@@ -1,14 +1,14 @@
-// Finds and stores possible twins for one user. Runs whenever someone saves their
+// Finds and stores possible matches for one user. Runs whenever someone saves their
 // profile or logs in (their top artists may have changed).
 //
 // Every pair gets three scores:
 //   like      "someone like me" (same for both people)
-//   mine      how well they fit MY described twin
-//   theirs    how well I fit THEIR described twin
+//   mine      how well they fit MY described soulmate
+//   theirs    how well I fit THEIR described soulmate
 // A pair is stored as soon as any of them reaches the threshold. The matches page then
 // shows the highest score, filterable by search type.
 //
-// Scaling: only users who share an artist (or have / want the right twin artist) are
+// Scaling: only users who share an artist (or have / want the right soulmate artist) are
 // compared, via indexed lookups, capped at the N with the most overlap.
 import { db, tx } from './db.js';
 import { config } from './config.js';
@@ -21,14 +21,14 @@ const stmt = {
   candidates: db.prepare(`
     SELECT c.id, SUM(c.n) AS overlap
     FROM (
-      -- people who listen to my artists, or to the artist my described twin loves
+      -- people who listen to my artists, or to the artist my described soulmate loves
       SELECT ua.user_id AS id, COUNT(*) AS n
       FROM user_artists ua
       WHERE ua.user_id <> :me
         AND (ua.artist_id IN (SELECT artist_id FROM user_artists WHERE user_id = :me) OR ua.artist_id = :twin)
       GROUP BY ua.user_id
       UNION ALL
-      -- people whose described twin loves one of my artists
+      -- people whose described soulmate loves one of my artists
       SELECT u.id, 1 FROM users u
       WHERE u.id <> :me AND u.twin_artist_id IN (SELECT artist_id FROM user_artists WHERE user_id = :me)
     ) c
@@ -112,7 +112,7 @@ export function findMatchesFor(userId, { notify = true } = {}) {
           });
         }
       } else if (match && match.a_state === 0 && match.b_state === 0) {
-        stmt.remove.run(match.id); // no longer a twin and nobody has answered yet
+        stmt.remove.run(match.id); // no longer a match and nobody has answered yet
       }
     }
     // Old matches with people who are no longer candidates at all

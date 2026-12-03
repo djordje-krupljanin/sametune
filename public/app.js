@@ -32,12 +32,13 @@ document.querySelectorAll('.paste-form input[name=link]').forEach((input) => {
 });
 
 // Enter in a search box shouldn't submit the whole profile form
-document.querySelectorAll('.artist-q').forEach((input) => {
+document.querySelectorAll('.artist-q, .genre-q').forEach((input) => {
   input.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
 });
 
-// Live artist search under `input`, showing buttons in `results`; onPick(artist) when one is clicked
-function artistSearch(input, results, onPick) {
+// Live search under `input`: asks `url` while typing and shows the results as buttons in `results`.
+// label(item) is the button text; onPick(item) runs when one is clicked.
+function liveSearch(input, results, { url, label, empty, onPick }) {
   let timer;
   let lastQuery = '';
   input.addEventListener('input', () => {
@@ -47,23 +48,23 @@ function artistSearch(input, results, onPick) {
       lastQuery = q;
       if (q.length < 2) { results.replaceChildren(); return; }
       try {
-        const res = await fetch('/api/artists?q=' + encodeURIComponent(q));
-        const artists = res.ok ? await res.json() : [];
+        const res = await fetch(url + encodeURIComponent(q));
+        const items = res.ok ? await res.json() : [];
         if (q !== lastQuery) return; // a newer search is running
-        if (!artists.length) {
+        if (!items.length) {
           const li = document.createElement('li');
           li.className = 'muted';
-          li.textContent = 'No artists found';
+          li.textContent = empty;
           results.replaceChildren(li);
           return;
         }
-        results.replaceChildren(...artists.map((a) => {
+        results.replaceChildren(...items.map((item) => {
           const li = document.createElement('li');
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.textContent = a.name;
+          btn.textContent = label(item);
           btn.addEventListener('click', () => {
-            onPick(a);
+            onPick(item);
             results.replaceChildren();
             input.value = '';
             input.focus();
@@ -78,6 +79,25 @@ function artistSearch(input, results, onPick) {
   });
 }
 
+const artistSearch = (input, results, onPick) =>
+  liveSearch(input, results, { url: '/api/artists?q=', label: (a) => a.name, empty: 'No artists found', onPick });
+
+// A chip with a hidden form field and a × button
+function makeChip(field, value, text) {
+  const li = document.createElement('li');
+  const hidden = Object.assign(document.createElement('input'), { type: 'hidden', name: field, value });
+  const name = Object.assign(document.createElement('span'), { textContent: text });
+  const x = Object.assign(document.createElement('button'), { type: 'button', className: 'chip-x', textContent: '×' });
+  x.setAttribute('aria-label', 'Remove ' + text);
+  li.append(hidden, name, ' ', x);
+  return li;
+}
+
+// Adds an artist as a choice to a <select> (if it isn't there yet)
+function addOption(select, a) {
+  if (![...select.options].some((o) => o.value === a.id)) select.add(new Option(a.name, a.id), 1);
+}
+
 // Each .artist-picker: a <select> of the person's artists + a search box that adds results to the select
 const pickers = [...document.querySelectorAll('.artist-picker')].map((picker) => {
   const select = picker.querySelector('select');
@@ -86,26 +106,18 @@ const pickers = [...document.querySelectorAll('.artist-picker')].map((picker) =>
     const opt = select.selectedOptions[0];
     nameField.value = opt && opt.value ? opt.textContent : '';
   };
-  const addOption = (a) => {
-    let opt = [...select.options].find((o) => o.value === a.id);
-    if (!opt) {
-      opt = new Option(a.name, a.id);
-      select.add(opt, 1);
-    }
-    return opt;
-  };
   select.addEventListener('change', syncName);
   syncName();
   artistSearch(picker.querySelector('.artist-q'), picker.querySelector('.results'), (a) => {
-    addOption(a);
+    addOption(select, a);
     select.value = a.id;
     syncName();
   });
-  return { addOption };
+  return select;
 });
 
 // "Artists you listen to most": chips with ×, and a search that adds chips.
-// Every added artist also becomes a choice for "Favourite artist" and "Artist your twin loves".
+// Every added artist also becomes a choice for "Favourite artist" and "Artist both of you listen to".
 document.querySelectorAll('.my-artists').forEach((box) => {
   const chips = box.querySelector('.chips');
   const MAX = 50;
@@ -118,28 +130,21 @@ document.querySelectorAll('.my-artists').forEach((box) => {
   artistSearch(box.querySelector('.artist-q'), box.querySelector('.results'), (a) => {
     const ids = [...chips.querySelectorAll('input[name=artist]')].map((i) => i.value);
     if (ids.includes(a.id) || ids.length >= MAX) return;
-    const li = document.createElement('li');
-    const hidden = Object.assign(document.createElement('input'), { type: 'hidden', name: 'artist', value: a.id });
-    const name = Object.assign(document.createElement('span'), { textContent: a.name });
-    const x = Object.assign(document.createElement('button'), { type: 'button', className: 'chip-x', textContent: '×' });
-    x.setAttribute('aria-label', 'Remove ' + a.name);
-    li.append(hidden, name, ' ', x);
-    chips.append(li);
-    pickers.forEach((p) => p.addOption(a));
+    chips.append(makeChip('artist', a.id, a.name));
+    [...pickers, ...document.querySelectorAll('select.own-artists')].forEach((select) => addOption(select, a));
   });
 });
 
-// "Your top genres": pick from the dropdown to add a chip, × removes it, at most data-max
+// "Your top genres": search Spotify's genre names and add up to data-max as chips
 document.querySelectorAll('.genre-picker').forEach((box) => {
   const chips = box.querySelector('.chips');
-  const select = box.querySelector('.genre-add');
+  const input = box.querySelector('.genre-q');
   const max = Number(box.dataset.max) || 5;
   const chosen = () => [...chips.querySelectorAll('input[name=genre]')].map((i) => i.value);
   const update = () => {
     const full = chosen().length >= max;
-    select.disabled = full;
-    select.options[0].textContent = full ? `That's ${max}: remove one to change` : 'Add a genre…';
-    for (const opt of select.querySelectorAll('optgroup option')) opt.disabled = chosen().includes(opt.value);
+    input.disabled = full;
+    input.placeholder = full ? `That's ${max}: remove one to change` : 'Search for a genre, e.g. indie pop…';
   };
 
   chips.addEventListener('click', (event) => {
@@ -149,18 +154,35 @@ document.querySelectorAll('.genre-picker').forEach((box) => {
     update();
   });
 
-  select.addEventListener('change', () => {
-    const opt = select.selectedOptions[0];
-    select.value = '';
-    if (!opt || !opt.value || chosen().includes(opt.value) || chosen().length >= max) return;
-    const li = document.createElement('li');
-    const hidden = Object.assign(document.createElement('input'), { type: 'hidden', name: 'genre', value: opt.value });
-    const name = Object.assign(document.createElement('span'), { textContent: opt.textContent });
-    const x = Object.assign(document.createElement('button'), { type: 'button', className: 'chip-x', textContent: '×' });
-    x.setAttribute('aria-label', 'Remove ' + opt.textContent);
-    li.append(hidden, name, ' ', x);
-    chips.append(li);
-    update();
+  liveSearch(input, box.querySelector('.results'), {
+    url: '/api/genres?q=',
+    label: (g) => g,
+    empty: 'No Spotify genre with that name',
+    onPick: (g) => {
+      if (chosen().includes(g) || chosen().length >= max) return;
+      chips.append(makeChip('genre', g, g));
+      update();
+    },
   });
   update();
+});
+
+// City fields: suggestions while typing ("Copenhagen, Denmark"); the country comes with the city
+document.querySelectorAll('input.city-q').forEach((input) => {
+  const list = document.getElementById(input.getAttribute('list'));
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = input.value.trim();
+      if (q.length < 2 || q.includes(',')) return; // a suggestion was picked
+      try {
+        const res = await fetch('/api/cities?q=' + encodeURIComponent(q));
+        const cities = res.ok ? await res.json() : [];
+        list.replaceChildren(...cities.map((c) => Object.assign(document.createElement('option'), { value: c.label })));
+      } catch {
+        // keep the old suggestions
+      }
+    }, 200);
+  });
 });

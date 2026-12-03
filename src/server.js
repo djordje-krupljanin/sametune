@@ -10,12 +10,12 @@ import * as users from './users.js';
 import * as views from './views.js';
 import * as legal from './legal.js';
 import { queueMatching, isQueued } from './matching.js';
-import { blockFromMatch, isBanned, REPORT_REASONS } from './safety.js';
+import { ban, blockFromMatch, dismissReports, isBanned, openReports, REPORT_REASONS } from './safety.js';
 import { rateLimit } from './ratelimit.js';
 import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
 import { looksLikeEmail, normalEmail, sendAccountLink, useAccountLink } from './loginlink.js';
 import { notifyMutual, notifyShared } from './notify.js';
-import { COUNTRY_NAME, GENRE_SET, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey } from './data.js';
+import { GENRE_SET, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey, cityLabel, findCity, searchCities, searchGenres } from './data.js';
 import { FAKE_ARTISTS, createFakeUser, searchFakeArtists } from './dev.js';
 
 const app = express();
@@ -96,7 +96,8 @@ function render(req, res, title, body, status = 200) {
   // One-time message shown after a redirect ("We sent you a confirmation link…")
   const flash = req.session?.flash || null;
   if (flash) req.session.flash = undefined;
-  res.status(status).type('html').send(views.layout({ title, user: req.user, unseen, body, flash }));
+  const reports = isModerator(req.user) ? openReports().length : null;
+  res.status(status).type('html').send(views.layout({ title, user: req.user, unseen, reports, body, flash }));
 }
 
 // Account steps: 1. confirmed email (= the account exists) → 2. verified Spotify account → 3. profile filled in
@@ -111,14 +112,13 @@ function nextStep(user) {
 
 // ---------- Pages ----------
 
-app.get('/', (req, res) => {
-  if (req.user) return res.redirect(nextStep(req.user));
-  render(req, res, null, views.home({ devLogin: config.devFakeLogin }));
-});
+// The logo leads here: the welcome page for everyone (logged in, with buttons into the app)
+app.get('/', (req, res) => render(req, res, null, views.home({ devLogin: config.devFakeLogin, user: req.user })));
 
 app.get('/privacy', (req, res) => render(req, res, 'Privacy policy', legal.privacy()));
 app.get('/terms', (req, res) => render(req, res, 'Terms of use', legal.terms()));
 app.get('/about', (req, res) => render(req, res, 'About', legal.about()));
+app.get('/faq', (req, res) => render(req, res, 'FAQ', legal.faq()));
 
 // ---------- Step 1: sign up / log in with an email link (no passwords) ----------
 // The same form does both: the link creates the account if the address is new (see loginlink.js).
@@ -295,8 +295,7 @@ function readProfileForm(body, user, artists) {
   const errors = [];
   if (artists.length < MIN_ARTISTS) errors.push(`Please add at least ${MIN_ARTISTS} artists you listen to a lot.`);
   const values = {
-    city: String(body.city || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-    country: String(body.country || ''),
+    city_label: String(body.city || '').trim().slice(0, 120),
     birth_year: Number.parseInt(body.birth_year, 10),
     zodiac: String(body.zodiac || ''),
     listen_time: String(body.listen_time || ''),
@@ -306,15 +305,15 @@ function readProfileForm(body, user, artists) {
     email: user.email || '', // the account's login address (not changed here)
     notify_email: body.notify_email === 'on',
   };
-  // Optional top genres from Spotify Wrapped: only names from our list, at most 5
-  values.genres = [...new Set([].concat(body.genre || []).map(String).filter((g) => GENRE_SET.has(g)))];
+  // Optional top genres from Spotify Wrapped: only Spotify's genre names, at most 5
+  values.genres = [...new Set([].concat(body.genre || []).map((g) => String(g).toLowerCase()).filter((g) => GENRE_SET.has(g)))];
   if (values.genres.length > MAX_GENRES) errors.push(`Please choose at most ${MAX_GENRES} genres.`);
 
-  if (!values.city || !cityKey(values.city)) errors.push('Please enter the closest big city to where you live.');
-  if (!COUNTRY_NAME[values.country]) errors.push('Please choose the country you live in.');
-  // Spotify account country: from Spotify when it tells us, otherwise from the form
-  values.spotify_country = user.spotify_country_verified ? user.spotify_country : String(body.spotify_country || '');
-  if (!COUNTRY_NAME[values.spotify_country]) errors.push('Please choose the country of your Spotify account.');
+  // The closest big city; the country comes with it
+  const city = findCity(values.city_label);
+  if (!city) errors.push('Please choose the closest big city to where you live from the suggestions.');
+  else Object.assign(values, { city: city.name, country: city.country, city_label: city.label });
+
   if (!(values.birth_year >= year - 100 && values.birth_year <= year - config.minAge)) {
     errors.push(`You need to be at least ${config.minAge} to use SameTune.`);
   }
@@ -326,38 +325,38 @@ function readProfileForm(body, user, artists) {
     errors.push(`Please confirm that you're at least ${config.minAge} and agree to the terms and privacy policy.`);
   }
 
-  // Favourite artist: one of their own top artists, or one picked via search
+  // Favourite artist: one of their own artists, or one picked via search
   const fav = readArtist(user, values.fav_artist, values.fav_artist_name, artists);
   if (!fav) errors.push('Please choose your favourite artist.');
 
-  // "Someone I describe": the twin profile (star sign and "since" may be "any")
+  // "Someone I describe": the soulmate profile. All of it is optional; empty fields mean "any".
   const optInt = (x) => (x === undefined || x === '' ? null : Number.parseInt(x, 10));
   Object.assign(values, {
-    twin_country: String(body.twin_country || ''),
+    twin_city_label: String(body.twin_city || '').trim().slice(0, 120),
     twin_age_min: optInt(body.twin_age_min),
     twin_age_max: optInt(body.twin_age_max),
     twin_zodiac: String(body.twin_zodiac || ''),
     twin_listen_time: String(body.twin_listen_time || ''),
     twin_since_year: optInt(body.twin_since_year),
     twin_artist: String(body.twin_artist || ''),
-    twin_artist_name: String(body.twin_artist_name || '').trim().slice(0, 100),
   });
+  const twinCity = values.twin_city_label ? findCity(values.twin_city_label) : null;
+  if (values.twin_city_label && !twinCity) errors.push('Your soulmate: please choose a city from the suggestions, or leave it empty.');
+  if (twinCity) values.twin_city_label = twinCity.label;
+  const validAge = (a) => a === null || (a >= config.minAge && a <= 100);
   const twin = {
-    country: COUNTRY_NAME[values.twin_country] ? values.twin_country : null,
-    age_min: values.twin_age_min,
-    age_max: values.twin_age_max,
+    city: twinCity?.name ?? null,
+    city_key: twinCity ? cityKey(twinCity.name) : null,
+    country: twinCity?.country ?? null,
+    age_min: validAge(values.twin_age_min) ? values.twin_age_min : null,
+    age_max: validAge(values.twin_age_max) ? values.twin_age_max : null,
     zodiac: ZODIAC_KEYS.has(values.twin_zodiac) ? values.twin_zodiac : null,
     listen_time: LISTEN_KEYS.has(values.twin_listen_time) ? values.twin_listen_time : null,
-    since_year: values.twin_since_year,
-    artist: readArtist(user, values.twin_artist, values.twin_artist_name, artists),
+    since_year: values.twin_since_year >= SPOTIFY_LAUNCH_YEAR && values.twin_since_year <= year ? values.twin_since_year : null,
+    // "An artist both of you listen to": one of your own artists
+    artist: artists.find((a) => a.id === values.twin_artist) || null,
   };
-  const validAge = (a) => a >= config.minAge && a <= 100;
-  if (!twin.country) errors.push('Your twin: please choose the country of their Spotify account.');
-  if (!validAge(twin.age_min) || !validAge(twin.age_max)) errors.push(`Your twin: please choose an age range between ${config.minAge} and 100.`);
-  else if (twin.age_min > twin.age_max) [twin.age_min, twin.age_max] = [twin.age_max, twin.age_min];
-  if (!twin.listen_time) errors.push('Your twin: please choose when they usually listen.');
-  if (twin.since_year !== null && !(twin.since_year >= SPOTIFY_LAUNCH_YEAR && twin.since_year <= year)) twin.since_year = null;
-  if (!twin.artist) errors.push('Your twin: please choose an artist they love.');
+  if (twin.age_min !== null && twin.age_max !== null && twin.age_min > twin.age_max) [twin.age_min, twin.age_max] = [twin.age_max, twin.age_min];
 
   return {
     values,
@@ -385,16 +384,20 @@ async function readArtistList(body, user) {
   const ids = [...new Set([].concat(body.artist || []).map(String).filter((id) => ARTIST_ID.test(id)))].slice(0, MAX_ARTISTS);
   const mine = new Map(users.getTopArtists(user.id).map((a) => [a.id, a.name]));
   const unknown = ids.filter((id) => !mine.has(id));
-  let found = [];
-  if (unknown.length && config.spotifyConfigured) found = await spotify.artistNames(unknown);
-  else if (unknown.length && config.devFakeLogin) found = unknown.map((id) => FAKE_ARTISTS.find((a) => a.id === id)).filter(Boolean);
+  // Dev mode: the fake test artists are known without asking Spotify
+  const fake = config.devFakeLogin ? unknown.map((id) => FAKE_ARTISTS.find((a) => a.id === id)).filter(Boolean) : [];
+  const real = unknown.filter((id) => !fake.some((a) => a.id === id));
+  const found = [...fake, ...(real.length && config.spotifyConfigured ? await spotify.artistNames(real) : [])];
   const names = new Map([...mine, ...found.map((a) => [a.id, a.name])]);
   return ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id) }));
 }
 
 app.get('/profile', requireConfirmed, (req, res) => {
   const u = req.user;
-  const values = { ...u, fav_artist: u.fav_artist_id, twin_artist: u.twin_artist_id };
+  const values = {
+    ...u, fav_artist: u.fav_artist_id, twin_artist: u.twin_artist_id,
+    city_label: cityLabel(u.city, u.country), twin_city_label: cityLabel(u.twin_city, u.twin_country),
+  };
   const favName = u.fav_artist_id ? users.getArtistName(u.id, u.fav_artist_id) : null;
   render(req, res, 'Profile', views.profileForm({ user: u, topArtists: users.getTopArtists(u.id), values, favName }));
 });
@@ -499,10 +502,10 @@ app.get('/matches', requireConfirmed, (req, res) => {
         score,
         reasons: kind === 'like' ? m.likeReasons : m.descReasons,
         fitsBoth: m.like >= T && m.desc >= T,
-        foundByThem: m.like < T && m.desc < T, // only their described twin led to me
+        foundByThem: m.like < T && m.desc < T, // only their described soulmate led to me
       };
     });
-  // Closest twin first
+  // Closest match first
   list.sort((x, y) => y.score - x.score || y.theirDesc - x.theirDesc);
   const body = views.matches({ list, view, counts, searching: isQueued(me), reportReasons: REPORT_REASONS });
   stmt.markSeen.run({ me });
@@ -556,7 +559,12 @@ app.post('/matches/:id/block', requireConfirmed, strictLimit(), (req, res) => {
   res.redirect('/matches');
 });
 
-// ---------- Artist search (for the favourite artist field) ----------
+// ---------- City and genre suggestions (profile form) ----------
+
+app.get('/api/cities', requireConfirmed, searchLimit, (req, res) => res.json(searchCities(String(req.query.q || '').slice(0, 60))));
+app.get('/api/genres', requireConfirmed, searchLimit, (req, res) => res.json(searchGenres(String(req.query.q || '').slice(0, 60))));
+
+// ---------- Artist search (for the artist fields) ----------
 
 app.get('/api/artists', requireConfirmed, searchLimit, async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 60);
@@ -569,6 +577,45 @@ app.get('/api/artists', requireConfirmed, searchLimit, async (req, res) => {
     console.error('Artist search failed:', err.message);
     res.status(502).json([]);
   }
+});
+
+// ---------- Moderators: open reports only ----------
+// People listed in MODERATOR_EMAILS (with a confirmed address) see the open reports and can dismiss them or
+// ban a username. They don't see emails, profiles, matches or who reported: only what's needed to decide.
+
+const isModerator = (user) => Boolean(user?.email_verified && config.moderatorEmails.has(String(user.email).toLowerCase()));
+const requireModerator = (req, res, next) => (isModerator(req.user) ? next() : res.status(404).type('text').send('Not found'));
+const REASON_LABEL = Object.fromEntries(REPORT_REASONS);
+const SPOTIFY_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
+app.get('/moderate', requireModerator, (req, res) => {
+  const reports = openReports().map((r) => ({
+    ...r,
+    reasons: String(r.reasons || '').split(',').map((k) => REASON_LABEL[k] || k),
+    profile_url: users.getUserBySpotify(r.reported)?.profile_url || null,
+  }));
+  render(req, res, 'Reports', views.moderate(reports));
+});
+
+app.post('/moderate/dismiss', requireModerator, strictLimit(), (req, res) => {
+  const id = String(req.body.spotify_id || '');
+  if (SPOTIFY_ID.test(id)) {
+    dismissReports(id);
+    console.log(`[moderation] ${req.user.email} dismissed the reports about ${id}`);
+    req.session.flash = `Reports about @${id} marked as handled.`;
+  }
+  res.redirect('/moderate');
+});
+
+app.post('/moderate/ban', requireModerator, strictLimit(), (req, res) => {
+  const id = String(req.body.spotify_id || '');
+  const reason = String(req.body.reason || '').trim().slice(0, 200) || null;
+  if (SPOTIFY_ID.test(id)) {
+    ban(id, reason);
+    console.log(`[moderation] ${req.user.email} banned ${id} (${reason || 'no reason given'})`);
+    req.session.flash = `@${id} is banned: the account is deleted and the username can't sign up again.`;
+  }
+  res.redirect('/moderate');
 });
 
 // ---------- Dev-only fake login ----------

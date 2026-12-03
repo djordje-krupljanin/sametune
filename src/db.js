@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const file = process.env.DATABASE_PATH || 'data/musictwin.db';
+const file = process.env.DATABASE_PATH || 'data/sametune.db';
 if (file !== ':memory:') fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
 
 export const db = new DatabaseSync(file);
@@ -53,8 +53,7 @@ const TWIN_COLUMNS = {
   spotify_country: 'TEXT',
   spotify_country_verified: 'INTEGER NOT NULL DEFAULT 0',
   match_mode: "TEXT NOT NULL DEFAULT 'me'", // unused since both searches always run
-  twin_city: 'TEXT', // unused: Spotify only stores a country, not a city
-  twin_city_key: 'TEXT',
+  twin_city: 'TEXT',
   twin_city_key: 'TEXT',
   twin_country: 'TEXT',
   twin_age_min: 'INTEGER',
@@ -76,7 +75,7 @@ const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((c)
 for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
   if (!userColumns.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);
 }
-// The twin profile and Spotify country are now required: older profiles must be filled in again
+// Older versions without the soulmate profile: those profiles must be filled in again
 if (userColumns.size && !userColumns.has('spotify_country')) db.exec('UPDATE users SET complete = 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_users_twin_artist ON users(twin_artist_id)');
 // Accounts used to start with a Spotify username (NOT NULL). Now they start with an email address and
@@ -132,7 +131,7 @@ if (matchColumns.size && !matchColumns.has('like_score')) db.exec('DROP TABLE ma
 db.exec(`
   -- One row per pair, with both searches:
   --   like_score     "someone like me": compares where they live etc. (the same for both people)
-  --   a_desc_score   "someone I describe": how well B fits A's described twin (b_desc_score: the reverse)
+  --   a_desc_score   "someone I describe": how well B fits A's described soulmate (b_desc_score: the reverse)
   -- state: 0 = no answer yet, 1 = wants to connect, -1 = not interested
   CREATE TABLE IF NOT EXISTS matches (
     id             INTEGER PRIMARY KEY,

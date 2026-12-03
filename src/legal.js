@@ -1,11 +1,11 @@
-// Privacy policy, terms of use and About page.
+// Privacy policy, terms of use, About page and FAQ.
 // Written for a small, non-profit, open-source hobby project with users in the EU (GDPR).
 // Who runs it and the contact details come from the settings file (OPERATOR_NAME etc.).
 // Not legal advice: if SameTune grows, have someone with legal knowledge read this once.
 import { config } from './config.js';
 import { h } from './views.js';
 
-export const LEGAL_UPDATED = '2 December 2026';
+export const LEGAL_UPDATED = '3 December 2026';
 
 const missing = (what) => `<span class="missing">[${h(what)} not filled in yet]</span>`;
 const operator = () => (config.operatorName ? h(config.operatorName) : missing('OPERATOR_NAME'));
@@ -26,7 +26,7 @@ function page(title, body) {
 
 export function about() {
   return page('About SameTune', `
-    <p>SameTune helps you find people who listen to music the way you do: your "music twin".
+    <p>SameTune helps you find your musical soulmate: someone who listens to the same tunes as you.
       It's a <strong>free, non-profit hobby project</strong>, made for fun. No ads, no tracking, no selling of data.</p>
     <p>SameTune is <strong>open source</strong> (MIT license). Anyone can read how it works, including exactly how
       matches are calculated: ${source()}.</p>
@@ -40,12 +40,17 @@ export function about() {
     <p>SameTune uses the Spotify Web API to check that a Spotify username is yours (with a playlist you create), and to search for artists.
       It is not affiliated with, endorsed or sponsored by Spotify. Spotify is a trademark of Spotify AB.</p>
 
-    <p><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a></p>`);
+    <h2>Data we use</h2>
+    <p>The list of cities comes from <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a>
+      (CC BY 4.0). The genre names are Spotify's own, as collected by
+      <a href="https://everynoise.com" target="_blank" rel="noopener">Every Noise at Once</a>.</p>
+
+    <p><a href="/faq">FAQ</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a></p>`);
 }
 
 export function privacy() {
   return page('Privacy policy', `
-    <p>Short version: SameTune only stores what it needs to find your music twin, shows other people as little as
+    <p>Short version: SameTune only stores what it needs to find your musical soulmate, shows other people as little as
       possible, never sells anything, and you can delete everything with one click.</p>
 
     <h2>1. Who is responsible</h2>
@@ -58,9 +63,9 @@ export function privacy() {
       the link to your profile. We read only the name and owner of that playlist, nothing else from your account.${config.spotifyLogin ? `
       If you use "Log in with Spotify" instead: also your profile picture and up to 50 of your top artists.
       The login key Spotify gives us is used once and not stored.` : ''}</p>
-    <p><strong>From you</strong>: the artists you listen to most, up to 5 top genres (if you add them), the city and country you live in, the country of your Spotify account (if you enter it),
+    <p><strong>From you</strong>: the artists you listen to most, up to 5 top genres (if you add them), the closest big city to where you live (and its country),
       birth year, star sign, when you usually listen, since when you use Spotify, your favourite artist,
-      the description of the twin you're looking for, and your email address. You confirm it when you sign up; it's how you log in (with a link, no password) and, if you turn them on, where match emails go.</p>
+      the description of the soulmate you're looking for (if you fill it in), and your email address. You confirm it when you sign up; it's how you log in (with a link, no password) and, if you turn them on, where match emails go.</p>
     <p><strong>Created while you use SameTune</strong>: your matches and their scores, your answers to them
       ("I'd like to connect" / "Not interested"), whether you shared your Spotify username with a match, blocks and reports, when you confirmed your age and these terms,
       and whether you confirmed your email address.</p>
@@ -80,13 +85,14 @@ export function privacy() {
 
     <h2>4. Who sees what</h2>
     <ul>
-      <li><strong>Your matches</strong> see: the city and country you live in, your Spotify account country, your age,
+      <li><strong>Your matches</strong> see: the city and country you live in, your age,
         what you have in common, and the match scores. They only see your Spotify username, name and profile link
         if <em>you</em> choose to share them, which is only possible after you both said "I'd like to connect". Then they can
         open your Spotify profile; what it shows depends on your Spotify privacy settings. You can stop sharing at any time,
         but they may already have seen it. SameTune has no chat or messages.</li>
       <li><strong>Nobody else</strong> sees your profile. Your email address is never shown to anyone.</li>
-      <li><strong>The person running SameTune</strong> can see the database to run it and handle reports.</li>
+      <li><strong>The person running SameTune</strong> can see the database to run it. <strong>Moderators</strong> who help
+        handle reports only see the open reports: the reported username, how often and why it was reported, and when.</li>
       <li><strong>Service providers</strong> that process data for us:
         hosting: ${config.hostingProvider ? h(config.hostingProvider) : missing('HOSTING_PROVIDER')}${
           config.emailProvider ? `; email: ${h(config.emailProvider)}` : ''}.
@@ -187,4 +193,55 @@ export function terms() {
 
     <h2>10. Contact</h2>
     <p>Questions or problems: ${contact()}.</p>`);
+}
+
+// Frequently asked questions: the practical "how do I…" answers, in plain words
+export function faq() {
+  const q = (question, answer) => `<details class="faq"><summary>${question}</summary><div>${answer}</div></details>`;
+  return `<article class="card legal">
+    <h1>FAQ</h1>
+    <p class="muted">Short answers to common questions. Something missing? Email ${contact()}.</p>
+
+    <h2>Your account</h2>
+    ${q('How do I log in? There\'s no password.', `<p>Right: SameTune has no passwords. Go to <a href="/login">Log in</a>, enter your
+      email address, and open the link we send you. It works once, within 30 minutes. You then stay logged in on that
+      device for about six months, unless you log out.</p>`)}
+    ${q('I didn\'t get the email with the link.', `<p>Look in your spam folder first. Links take a minute to arrive, and you can ask
+      for a new one at most once a minute. Only the newest link works.</p>`)}
+    ${q('Can I change my email address?', `<p>Not in the app yet. Email ${contact()} from your current address and tell us the new one.</p>`)}
+    ${q('How do I delete my account?', `<p>Go to <a href="/profile">My profile</a> and scroll to the bottom: <strong>Delete my account</strong>.
+      Your profile, artists and matches are removed right away. Copies in our backups disappear within
+      ${config.backupKeepDays} days. If you want to come back later, just sign up again.</p>`)}
+    ${q('How do I get a copy of my data?', `<p>Email ${contact()} from the address of your account and we'll send it to you.</p>`)}
+
+    <h2>Spotify and the playlist</h2>
+    ${q('Why do I have to create a playlist?', `<p>If you and a match both say yes, you can choose to share your Spotify username.
+      So we have to be sure the Spotify account is really yours, and that nobody can sign up pretending to be you. Only the
+      owner of a Spotify account can create playlists in it: when a playlist with the name we gave you shows up in your
+      account, we know it's yours. We don't need your Spotify password and we don't log in to your Spotify account.</p>`)}
+    ${q('Can I delete the playlist afterwards?', `<p>Yes. We only need it once, right when you paste the link.</p>`)}
+    ${q('The playlist check doesn\'t work.', `<ul>
+      <li>The playlist must be <strong>public</strong>: in Spotify, open it, tap ⋯ and choose "Make public" (or "Add to profile").</li>
+      <li>Its name must contain the code we showed you, exactly. You can rename an existing playlist.</li>
+      <li>Paste the link from ⋯ → Share → Copy link.</li></ul>`)}
+    ${q('Can I connect a different Spotify account?', `<p>Each SameTune account has one Spotify account, and each Spotify account can only
+      be used once. To switch, delete your SameTune account and sign up again with the other Spotify account.</p>`)}
+    ${q('Is SameTune part of Spotify?', `<p>No. SameTune is an independent hobby project that uses Spotify's public developer
+      tools. It is not affiliated with, endorsed or sponsored by Spotify.</p>`)}
+
+    <h2>Matches</h2>
+    ${q('Why don\'t I have any matches yet?', `<p>A match needs at least one artist you both listen to, and enough in common
+      overall. With few people on SameTune that takes time. We look again whenever someone new joins, and we email you
+      when there's someone (if you turned that on). Adding more artists and a few top genres raises your chances.</p>`)}
+    ${q('How is the match score calculated?', `<p>Shared artists and genres count most, then where you live, age, when you listen,
+      since when you use Spotify and star sign. You see the reasons on every match. The exact formula is open source: ${source()}.</p>`)}
+    ${q('Who can see my profile?', `<p>Only people you're matched with, and only your city, country, age, what you have in common
+      and the score. Never your email address. Your Spotify username is only shown if <em>you</em> choose to share it,
+      after you both said "I'd like to connect". More in the <a href="/privacy">privacy policy</a>.</p>`)}
+    ${q('How do I block or report someone?', `<p>Open <strong>Block or report</strong> on their match. Blocking is permanent and they
+      aren't told; neither of you will see the other again. A report also goes to the people running SameTune.</p>`)}
+    ${q('How do I stop the emails?', `<p>Untick "Email me when I get a possible match" on <a href="/profile">My profile</a>.
+      You'll still see new matches on the site.</p>`)}
+    ${q('What does SameTune cost?', `<p>Nothing. It's free and non-profit, with no ads and no tracking.</p>`)}
+  </article>`;
 }

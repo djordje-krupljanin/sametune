@@ -1,7 +1,7 @@
 {
   "name": "sametune",
   "version": "0.1.0",
-  "description": "Find your music twin: people who listen like you, matched by their Spotify top artists and a few personal details.",
+  "description": "Find your musical soulmate: someone who listens to the same tunes as you.",
   "license": "MIT",
   "type": "module",
   "private": true,

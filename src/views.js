@@ -1,6 +1,6 @@
 // Server-rendered HTML pages. Everything user-provided goes through h() (HTML escaping).
 import { config } from './config.js';
-import { CITIES, COUNTRIES, COUNTRY_NAME, GENRE_GROUPS, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, genreLabel } from './data.js';
+import { COUNTRY_NAME, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC } from './data.js';
 
 export function h(value) {
   return String(value ?? '')
@@ -12,12 +12,13 @@ const options = (list, selected, placeholder) =>
   (placeholder ? `<option value="">${h(placeholder)}</option>` : '') +
   list.map(([v, label]) => `<option value="${h(v)}"${String(v) === String(selected ?? '') ? ' selected' : ''}>${h(label)}</option>`).join('');
 
-export function layout({ title, user, unseen = 0, body, flash = null }) {
+export function layout({ title, user, unseen = 0, reports = null, body, flash = null }) {
   let nav;
   if (user?.confirmed) {
     nav = `<nav>
         <a href="/matches">Matches${unseen ? ` <span class="badge" aria-label="${unseen} new">${unseen}</span>` : ''}</a>
         <a href="/profile">My profile</a>
+        ${reports !== null ? `<a href="/moderate">Reports${reports ? ` <span class="badge" aria-label="${reports} open">${reports}</span>` : ''}</a>` : ''}
         <form method="post" action="/logout"><button class="link">Log out</button></form>
       </nav>`;
   } else if (user) {
@@ -50,9 +51,9 @@ export function layout({ title, user, unseen = 0, body, flash = null }) {
   </header>
   <main>${flash ? `<p class="notice flash" role="status">${h(flash)}</p>` : ''}${body}</main>
   <footer>
-    <a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
+    <a href="/about">About</a> · <a href="/faq">FAQ</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
     ${config.sourceUrl ? `<a href="${h(config.sourceUrl)}" target="_blank" rel="noopener">Open source</a>` : 'Open source'} ·
-    Free and non-profit · Not affiliated with Spotify.
+    Free and non-profit
   </footer>
   <script src="/app.js" defer></script>
 </body>
@@ -60,27 +61,33 @@ export function layout({ title, user, unseen = 0, body, flash = null }) {
 }
 
 // Welcome page for visitors who aren't logged in: same layout as the app, with what SameTune is
-export function home({ devLogin }) {
+export function home({ devLogin, user = null }) {
+  // Logged in: the same page, with buttons to where they are in the app
+  let actions;
+  if (user?.confirmed) {
+    actions = `<a class="btn big" href="/matches">See my matches</a> <a class="btn ghost" href="/profile">Edit my profiles</a>`;
+  } else if (user) {
+    actions = `<a class="btn big" href="/spotify">Connect your Spotify account</a>`;
+  } else {
+    actions = `<a class="btn big" href="/signup">Sign up</a> <a class="btn ghost" href="/login">Log in</a>`;
+  }
   return `
-  <h1>Find your music twin</h1>
+  <h1>Find your musical soulmate</h1>
   <section class="card intro">
-    <p class="lead-left">Somewhere out there, someone listens <em>exactly</em> like you.</p>
+    <p class="lead-left">Someone who listens to <em>the same tunes</em> as you.</p>
     <p>SameTune finds people with the same taste in music. You tell us the artists and genres you love and a little about
-      yourself, and we compare you with everyone else: we look for <strong>someone like you</strong> and for
-      <strong>the twin you describe</strong> at the same time. When someone fits, we let you know.</p>
+      yourself, and we compare you with everyone else: we look for <strong>someone like you</strong> and, if you describe one,
+      for <strong>the soulmate you'd love to find</strong>. When someone fits, we let you know.</p>
     <p>If you both say "I'd like to connect", you each decide whether to share your Spotify username. Nothing else is
       ever shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
-    <div class="row">
-      <a class="btn big" href="/signup">Sign up</a>
-      <a class="btn ghost" href="/login">Log in</a>
-    </div>
-    ${devLogin ? '<p><a class="btn ghost small-btn" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
+    <div class="row">${actions}</div>
+    ${devLogin && !user ? '<p><a class="btn ghost small-btn" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
   </section>
   <h2 id="how">How it works</h2>
   <section class="steps four">
     <div><span>1</span><h3>Sign up with your email</h3><p>We send you a link to confirm it. No password to remember.</p></div>
     <div><span>2</span><h3>Connect your Spotify</h3><p>Create a playlist with a name we give you. It proves the account is yours, so nobody can pretend to be you.</p></div>
-    <div><span>3</span><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you, and the twin you'd love to find.</p></div>
+    <div><span>3</span><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you, and, if you like, the soulmate you'd love to find.</p></div>
     <div><span>4</span><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div>
   </section>`;
 }
@@ -175,18 +182,25 @@ export function message(title, text, link = { href: '/', label: 'Back to start' 
   return `<section class="card narrow"><h1>${h(title)}</h1><p>${h(text)}</p><a class="btn" href="${h(link.href)}">${h(link.label)}</a></section>`;
 }
 
-// Top genres: chips plus a dropdown of Spotify genre names, grouped (see public/app.js)
+// Top genres: chips plus a search over Spotify's genre names, like the artists (see public/app.js)
 function genrePicker(selected) {
-  const groups = GENRE_GROUPS.map(([group, list]) =>
-    `<optgroup label="${h(group)}">${list.map((g) => `<option value="${h(g)}">${h(genreLabel(g))}</option>`).join('')}</optgroup>`).join('');
   return `
     <div class="genre-picker" data-max="${MAX_GENRES}">
       <ul class="chips" aria-live="polite">${selected.map((g) => `
-        <li><input type="hidden" name="genre" value="${h(g)}"><span>${h(genreLabel(g))}</span>
-          <button type="button" class="chip-x" aria-label="Remove ${h(genreLabel(g))}">×</button></li>`).join('')}
+        <li><input type="hidden" name="genre" value="${h(g)}"><span>${h(g)}</span>
+          <button type="button" class="chip-x" aria-label="Remove ${h(g)}">×</button></li>`).join('')}
       </ul>
-      <select class="genre-add" aria-label="Add a genre"><option value="">Add a genre…</option>${groups}</select>
+      <input type="search" class="genre-q" placeholder="Search for a genre, e.g. indie pop…" autocomplete="off" aria-label="Search for a genre to add">
+      <ul class="results" aria-live="polite"></ul>
     </div>`;
+}
+
+// A city field with suggestions while typing; the country comes with the city (see public/app.js)
+function cityField({ name, value, required, placeholder }) {
+  return `
+    <input name="${name}" class="city-q" list="${name}-list" ${required ? 'required ' : ''}maxlength="120" autocomplete="off"
+      value="${h(value)}" placeholder="${h(placeholder)}">
+    <datalist id="${name}-list"></datalist>`;
 }
 
 // The list of artists someone listens to: chips with a remove button, plus a search to add more (see public/app.js)
@@ -230,34 +244,20 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
   const ages = [];
   for (let a = config.minAge; a <= 100; a++) ages.push([a, a]);
 
-  const spotifyCountry = user.spotify_country_verified
-    ? `<label>Country of your Spotify account
-        <span class="fixed">${h(COUNTRY_NAME[user.spotify_country] || user.spotify_country)}</span>
-        <small>From your Spotify account.</small>
-      </label>`
-    : `<label>Country of your Spotify account
-        <select name="spotify_country" required>${options(COUNTRIES, v.spotify_country, 'Choose…')}</select>
-        <small>Spotify → Account → Country. Can be different from where you live.</small>
-      </label>`;
-
   return `
   <section class="card">
     <h1>${user.complete ? 'Your profiles' : 'Tell us about you'}</h1>
     <p class="muted">Signed in as <strong>@${h(user.spotify_id)}</strong>.
-      Fill in both profiles: we search for <strong>someone like you</strong> and for <strong>the twin you describe</strong> at the same time.</p>
+      We search for <strong>someone like you</strong> and, if you describe one, for <strong>the soulmate you describe</strong>, at the same time.</p>
     ${errors.length ? `<div class="errors" role="alert"><ul>${errors.map((e) => `<li>${h(e)}</li>`).join('')}</ul></div>` : ''}
     <form method="post" action="/profile">
       <fieldset class="profile-block">
         <legend>1 · About you <span class="muted">(used for "someone like me")</span></legend>
         <div class="form">
-          <label>Closest big city to where you live now
-            <input name="city" list="cities" required maxlength="80" value="${h(v.city)}" placeholder="e.g. Copenhagen">
-            <datalist id="cities">${CITIES.map((c) => `<option value="${h(c)}">`).join('')}</datalist>
+          <label class="full">Closest big city to where you live now
+            ${cityField({ name: 'city', value: v.city_label, required: true, placeholder: 'Start typing, e.g. Copenhagen' })}
+            <small>Pick it from the suggestions: the country is filled in from the city.</small>
           </label>
-          <label>Country you live in now
-            <select name="country" required>${options(COUNTRIES, v.country, 'Choose…')}</select>
-          </label>
-          ${spotifyCountry}
           <label>Year you were born
             <select name="birth_year" required>${options(birthYears, v.birth_year, 'Choose…')}</select>
             <small>Only your age is shown to matches. You must be at least ${config.minAge}.</small>
@@ -278,8 +278,8 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
           </div>
           <div class="full">
             <span class="label">Your top genres <span class="muted">(optional, up to ${MAX_GENRES})</span></span>
-            <small>Take them from your <strong>Spotify Wrapped 2026</strong>: open Wrapped in the Spotify app and pick the top genres it shows you.
-              Shared genres count for "someone like me".</small>
+            <small>Take them from your <strong>Spotify Wrapped 2026</strong>: open Wrapped in the Spotify app, look at your top
+              genres and search for them here. Shared genres count for "someone like me".</small>
             ${genrePicker(genreValues(v.genres))}
           </div>
           <div class="full">
@@ -292,19 +292,19 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
         </div>
       </fieldset>
 
-      <fieldset class="profile-block twin" id="twin">
-        <legend>2 · Your twin <span class="muted">(used for "someone I describe")</span></legend>
-        <p class="muted">Describe the person you'd love to find. Your twin always shares at least one artist with you, or loves the artist you pick here.</p>
+      <fieldset class="profile-block soulmate" id="soulmate">
+        <legend>2 · Your soulmate <span class="muted">(optional, used for "someone I describe")</span></legend>
+        <p class="muted">Describe the person you'd love to find, or leave it all empty: then we only look for people like you.
+          Anything you leave empty counts as "any".</p>
         <div class="form">
-          <label>Country of their Spotify account
-            <select name="twin_country" required>${options(COUNTRIES, v.twin_country, 'Choose…')}</select>
-            <small>Spotify only knows a country, not a city.</small>
+          <label class="full">Closest big city to where they live
+            ${cityField({ name: 'twin_city', value: v.twin_city_label, required: false, placeholder: 'Any city' })}
           </label>
           <label>Age
             <span class="range">
-              <select name="twin_age_min" aria-label="Youngest age" required>${options(ages, v.twin_age_min, 'From')}</select>
+              <select name="twin_age_min" aria-label="Youngest age">${options(ages, v.twin_age_min, 'Any')}</select>
               <span>to</span>
-              <select name="twin_age_max" aria-label="Oldest age" required>${options(ages, v.twin_age_max, 'To')}</select>
+              <select name="twin_age_max" aria-label="Oldest age">${options(ages, v.twin_age_max, 'Any')}</select>
             </span>
             <small>For safety, only similar ages are matched: the younger someone is, the smaller the age gap.
               Under-18s are only matched with other under-18s.</small>
@@ -313,18 +313,15 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
             <select name="twin_zodiac">${options(ZODIAC, v.twin_zodiac, 'Any star sign')}</select>
           </label>
           <label>Usually listens
-            <select name="twin_listen_time" required>${options(LISTEN_TIMES, v.twin_listen_time, 'Choose…')}</select>
+            <select name="twin_listen_time">${options(LISTEN_TIMES, v.twin_listen_time, 'Any time')}</select>
           </label>
           <label>Using Spotify since
             <select name="twin_since_year">${options(sinceYears, v.twin_since_year, 'Any year')}</select>
           </label>
-          <div class="full">
-            <span class="label">Artist your twin loves</span>
-            ${artistPicker({
-              field: 'twin_artist', topArtists, selected: v.twin_artist,
-              selectedName: v.twin_artist_name, placeholder: 'Choose an artist…', required: true,
-            })}
-          </div>
+          <label class="full">Artist both of you listen to
+            <select name="twin_artist" class="own-artists">${options(topArtists.map((a) => [a.id, a.name]), v.twin_artist, 'Any of your artists')}</select>
+            <small>One of your artists that they should love too.</small>
+          </label>
         </div>
       </fieldset>
 
@@ -343,7 +340,7 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
       <label class="check agree"><input type="checkbox" name="agree" required${v.agree ? ' checked' : ''}>
         I'm at least ${config.minAge} years old and I agree to the <a href="/terms" target="_blank">terms</a> and the <a href="/privacy" target="_blank">privacy policy</a>.</label>`}
       <div class="row">
-        <button class="btn big">${user.complete ? 'Save and look for twins' : 'Find my music twin'}</button>
+        <button class="btn big">${user.complete ? 'Save and look for soulmates' : 'Find my musical soulmate'}</button>
       </div>
     </form>
   </section>
@@ -388,7 +385,7 @@ const VIEW_LABELS = { both: 'Both', like: 'Someone like me', described: 'Someone
 
 export function matches({ list, view, counts, searching = false, reportReasons = [] }) {
   const searchingNote = searching
-    ? '<p class="notice">Still looking for twins with your new profile. Refresh in a moment.</p>'
+    ? '<p class="notice">Still looking for soulmates with your new profile. Refresh in a moment.</p>'
     : '';
   const filter = `
     <nav class="filter" aria-label="Show matches from">
@@ -398,34 +395,33 @@ export function matches({ list, view, counts, searching = false, reportReasons =
 
   if (!list.length) {
     return `
-    <h1>Your possible music twins</h1>
+    <h1>Your possible musical soulmates</h1>
     ${filter}
     ${searchingNote}
     <section class="card narrow center">
-      <h2>No twins here yet</h2>
+      <h2>No soulmates here yet</h2>
       <p>We look again every time someone new joins. New matches show up here (and by email, if you turned that on).</p>
       <p class="muted">Tip: share the site with friends, since every new person raises everyone's chances.</p>
     </section>`;
   }
 
   return `
-  <h1>Your possible music twins</h1>
+  <h1>Your possible musical soulmates</h1>
   ${filter}
   ${searchingNote}
   <div class="matches">
     ${list.map((m, i) => {
       const o = m.other;
       const place = `Lives in ${o.city}, ${COUNTRY_NAME[o.country] || o.country}`;
-      const spotify = o.spotify_country && o.spotify_country !== o.country ? ` · Spotify account in ${COUNTRY_NAME[o.spotify_country] || o.spotify_country}` : '';
       // Their username is only shown if THEY chose to share it with you, after a mutual yes
       const revealed = m.mutual && m.theirShare;
       const closest = i === 0 && !m.foundByThem;
 
       let title;
       if (m.foundByThem) title = 'Someone who might like your taste';
-      else if (m.fitsBoth) title = 'Like you, and like the twin you described';
+      else if (m.fitsBoth) title = 'Like you, and like the soulmate you described';
       else if (m.kind === 'like') title = 'A listener just like you';
-      else title = 'Fits the twin you described';
+      else title = 'Fits the soulmate you described';
 
       let actions;
       if (m.mutual) actions = mutualPanel(m);
@@ -438,10 +434,10 @@ export function matches({ list, view, counts, searching = false, reportReasons =
 
       return `
       <article class="match${m.isNew ? ' new' : ''}${closest ? ' closest' : ''}" id="match-${m.id}">
-        <div class="score" style="--p:${m.score}" title="${m.kind === 'like' ? 'How much they are like you' : 'How well they fit the twin you described'}"><span>${m.score}%</span></div>
+        <div class="score" style="--p:${m.score}" title="${m.kind === 'like' ? 'How much they are like you' : 'How well they fit the soulmate you described'}"><span>${m.score}%</span></div>
         <div class="body">
           <div class="pills">
-            ${closest ? '<span class="pill closest-pill">Your closest twin</span>' : ''}
+            ${closest ? '<span class="pill closest-pill">Your closest soulmate</span>' : ''}
             ${m.isNew ? '<span class="pill">New</span>' : ''}
             ${m.foundByThem ? '<span class="pill soft">They\'re looking for someone like you</span>'
               : m.fitsBoth ? '<span class="pill soft">Fits both searches</span>'
@@ -449,8 +445,8 @@ export function matches({ list, view, counts, searching = false, reportReasons =
           </div>
           ${revealed
             ? `<h2>${h(o.display_name)} <a href="${h(o.profile_url)}" target="_blank" rel="noopener">@${h(o.spotify_id)} ↗</a></h2>`
-            : `<h2>${m.mutual ? 'Your music twin' : title}</h2>`}
-          <p class="muted">${h(place + spotify)} · ${ageOf(o.birth_year)} years old</p>
+            : `<h2>${m.mutual ? 'Your musical soulmate' : title}</h2>`}
+          <p class="muted">${h(place)} · ${ageOf(o.birth_year)} years old</p>
           <p class="both-scores">Like you: <strong>${m.like}%</strong> · Fits your description: <strong>${m.desc}%</strong>
             ${m.foundByThem ? ` · You fit their description: <strong>${m.theirDesc}%</strong>` : ''}</p>
           <ul class="reasons">${m.reasons.map((r) => `<li>${h(r)}</li>`).join('')}</ul>
@@ -485,4 +481,36 @@ export function devLogin(users) {
         <span class="muted">${h(u.city || 'no profile yet')} · ${u.match_count} matches</span></li>`).join('')}
     </ul>
   </section>`;
+}
+
+// Moderators: the open reports, grouped per reported username. Nothing else from the database.
+export function moderate(reports) {
+  if (!reports.length) {
+    return `<h1>Reports</h1><section class="card narrow center"><h2>No open reports</h2><p class="muted">Nothing to do right now.</p></section>`;
+  }
+  return `
+  <h1>Reports</h1>
+  <p class="muted">Open reports, most reported first. You only see what you need to decide: the username, how often and why
+    it was reported, and when. Banning deletes the account and stops that Spotify username from signing up again.</p>
+  <div class="matches">
+    ${reports.map((r) => `
+    <article class="match">
+      <div class="body">
+        <h2>@${h(r.reported)} ${r.profile_url ? `<a href="${h(r.profile_url)}" target="_blank" rel="noopener">Spotify profile ↗</a>` : '<span class="muted">(account already deleted)</span>'}</h2>
+        <p><strong>${r.reports} report${r.reports === 1 ? '' : 's'}</strong>: ${h(r.reasons.join(', '))}</p>
+        <p class="muted">First ${h(r.first)} · last ${h(r.last)} (UTC)</p>
+        <div class="row">
+          <form method="post" action="/moderate/dismiss">
+            <input type="hidden" name="spotify_id" value="${h(r.reported)}">
+            <button class="btn ghost small-btn">Dismiss (no action)</button>
+          </form>
+          <form method="post" action="/moderate/ban" class="row" data-confirm="Ban @${h(r.reported)}? This deletes their account for good.">
+            <input type="hidden" name="spotify_id" value="${h(r.reported)}">
+            <input name="reason" maxlength="200" placeholder="Reason (kept with the ban)" aria-label="Reason for the ban">
+            <button class="btn danger small-btn">Ban</button>
+          </form>
+        </div>
+      </div>
+    </article>`).join('')}
+  </div>`;
 }

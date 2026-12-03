@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { scorePair } from '../src/score.js';
 
 const base = {
-  city: 'Copenhagen', city_key: 'copenhagen', country: 'DK', spotify_country: 'DK', birth_year: 1998,
+  city: 'Copenhagen', city_key: 'copenhagen', country: 'DK', birth_year: 1998,
   zodiac: 'leo', listen_time: 'night', since_year: 2015, fav_artist_id: 'a1',
 };
 const person = (overrides, artists) => ({ ...base, ...overrides, artists: new Map(artists) });
@@ -50,50 +50,56 @@ const seeker = (twin, artists = [['a1', 'Radiohead']]) => ({
   ...twin,
 });
 
-test('described twin: candidate needs a shared artist or the twin artist', () => {
+test('described soulmate: candidate needs a shared artist or the artist I asked for', () => {
   const me = seeker({ twin_artist_id: 'b1', twin_artist_name: 'Björk' });
   const nobody = person({ fav_artist_id: 'z' }, [['z', 'Z']]);
   assert.equal(scoreWanted(me, nobody, YEAR).score, 0);
-  // Has the twin artist even though they share none of my artists
+  // Has the artist even though they share none of my artists
   const fan = person({ fav_artist_id: 'b1' }, [['b1', 'Björk']]);
   assert.ok(scoreWanted(me, fan, YEAR).score > 0);
 });
 
-test('described twin: a perfect fit scores 100, "any" criteria are not counted', () => {
+test('described soulmate: a perfect fit scores 100, "any" criteria are not counted', () => {
   const me = seeker({
-    twin_country: 'DE',
+    twin_city: 'Berlin', twin_city_key: 'berlin', twin_country: 'DE',
     twin_age_min: 25, twin_age_max: 30, twin_zodiac: 'pisces', twin_listen_time: 'morning',
     twin_artist_id: 'b1', twin_artist_name: 'Björk',
   }, [['a1', 'A'], ['a2', 'B'], ['a3', 'C'], ['a4', 'D'], ['a5', 'E']]);
   const perfect = person(
-    { city: 'Berlin', city_key: 'berlin', country: 'DE', spotify_country: 'DE', birth_year: 1998, zodiac: 'pisces', listen_time: 'morning', fav_artist_id: 'b1' },
+    { city: 'Berlin', city_key: 'berlin', country: 'DE', birth_year: 1998, zodiac: 'pisces', listen_time: 'morning', fav_artist_id: 'b1' },
     [['b1', 'Björk'], ['a1', 'A'], ['a2', 'B'], ['a3', 'C'], ['a4', 'D'], ['a5', 'E']],
   );
   const { score, reasons } = scoreWanted(me, perfect, YEAR);
   assert.equal(score, 100);
   assert.ok(reasons.includes('Björk is their favourite artist'));
-  assert.ok(reasons.includes('Spotify account in Germany'));
+  assert.ok(reasons.includes('Lives in Berlin'));
   assert.ok(reasons.includes('Is a Pisces'));
 });
 
-test('described twin: someone like me would fail, someone like the description wins', () => {
-  const me = seeker({ twin_country: 'DE', twin_age_min: 40, twin_age_max: 50, twin_listen_time: 'morning' });
+test('described soulmate: someone like me would fail, someone like the description wins', () => {
+  const me = seeker({ twin_city: 'Berlin', twin_city_key: 'berlin', twin_country: 'DE', twin_age_min: 40, twin_age_max: 50, twin_listen_time: 'morning' });
   const likeMe = person({}, [['a1', 'Radiohead']]); // Copenhagen, 28, night owl
-  const likeDescription = person({ country: 'DE', spotify_country: 'DE', city: 'Berlin', city_key: 'berlin', birth_year: 1981, listen_time: 'morning' }, [['a1', 'Radiohead']]);
+  const likeDescription = person({ country: 'DE', city: 'Berlin', city_key: 'berlin', birth_year: 1981, listen_time: 'morning' }, [['a1', 'Radiohead']]);
   assert.ok(scoreWanted(me, likeDescription, YEAR).score > scoreWanted(me, likeMe, YEAR).score);
   // ...and the "someone like me" search ranks them the other way round
   assert.ok(scorePair(me, likeMe).score > scorePair(me, likeDescription).score);
 });
 
-test('"someone like me" uses where people live; "someone I describe" uses the Spotify country', () => {
-  // Lives in Copenhagen, but the Spotify account is still German
-  const movedAbroad = person({ spotify_country: 'DE' }, [['a1', 'Radiohead']]);
-  const me = seeker({ twin_country: 'DE' });
-  assert.ok(scorePair(me, movedAbroad).reasons.includes('Both live in Copenhagen'));
-  assert.ok(scoreWanted(me, movedAbroad, YEAR).reasons.includes('Spotify account in Germany'));
-  // Living in Germany doesn't count for the described twin if the Spotify account is Danish
-  const livesInGermany = person({ country: 'DE', city: 'Berlin', city_key: 'berlin', spotify_country: 'DK' }, [['a1', 'Radiohead']]);
-  assert.ok(!scoreWanted(me, livesInGermany, YEAR).reasons.some((r) => r.includes('Germany')));
+test('described soulmate: same city counts fully, same country partly', () => {
+  const me = seeker({ twin_city: 'Berlin', twin_city_key: 'berlin', twin_country: 'DE' });
+  const berlin = person({ country: 'DE', city: 'Berlin', city_key: 'berlin' }, [['a1', 'Radiohead']]);
+  const munich = person({ country: 'DE', city: 'Munich', city_key: 'munich' }, [['a1', 'Radiohead']]);
+  assert.ok(scoreWanted(me, berlin, YEAR).reasons.includes('Lives in Berlin'));
+  assert.ok(scoreWanted(me, munich, YEAR).reasons.includes('Lives in Germany'));
+  assert.ok(scoreWanted(me, berlin, YEAR).score > scoreWanted(me, munich, YEAR).score);
+});
+
+test('described soulmate is optional: nothing described means no "someone I describe" score', () => {
+  const artists = [['a1', 'A'], ['a2', 'B'], ['a3', 'C'], ['a4', 'D'], ['a5', 'E']];
+  const me = seeker({}, artists);
+  assert.deepEqual(scoreWanted(me, person({}, artists), YEAR), { score: 0, reasons: [] });
+  // ...while "someone like me" still works
+  assert.equal(scorePair(me, person({}, artists)).score, 100);
 });
 
 // ---- Safety rule: age gaps ----
@@ -138,7 +144,7 @@ test('shared top genres add 3 points each, at most 10', () => {
   // Same pair as "partial similarity" (33) plus 2 shared genres (6)
   const { score, reasons } = scorePair(a, b);
   assert.equal(score, 39);
-  assert.ok(reasons.includes('2 shared top genres: Indie Pop, Shoegaze'));
+  assert.ok(reasons.includes('2 shared top genres: indie pop, shoegaze'));
   assert.equal(scorePair(b, a).score, 39);
 
   const five = 'pop,rock,techno,jazz,folk';

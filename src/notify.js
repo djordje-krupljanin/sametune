@@ -53,7 +53,7 @@ const footer = () =>
   `\n\nSee your matches: ${config.baseUrl}/matches\n` +
   `Don't want these emails? Untick "Email me" on ${config.baseUrl}/profile\n`;
 
-// foundByThem: they don't fit *your* searches that well, but you fit their described twin.
+// foundByThem: they don't fit *your* searches that well, but you fit their described soulmate.
 export function notifyNewMatch(user, matchId, score, { foundByThem = false } = {}) {
   if (!wantsEmail(user)) return;
   stmt.queue.run(user.id, matchId, score, foundByThem ? 1 : 0);
@@ -63,8 +63,8 @@ export function notifyNewMatch(user, matchId, score, { foundByThem = false } = {
 export function notifyMutual(user) {
   return send(
     user,
-    "It's mutual: you and a music twin both said yes",
-    'You and one of your music twins both said "I\'d like to connect".\n\n' +
+    "It's mutual: you and a musical soulmate both said yes",
+    'You and one of your musical soulmates both said "I\'d like to connect".\n\n' +
       'You can now choose whether to share your Spotify username with them. Only if you want to.' + footer(),
   );
 }
@@ -73,8 +73,8 @@ export function notifyMutual(user) {
 export function notifyShared(user, other) {
   return send(
     user,
-    'Your music twin shared their Spotify username',
-    `Your music twin chose to share their Spotify profile with you: ${other.spotify_id}\n${other.profile_url}${footer()}`,
+    'Your musical soulmate shared their Spotify username',
+    `Your musical soulmate chose to share their Spotify profile with you: ${other.spotify_id}\n${other.profile_url}${footer()}`,
   );
 }
 
@@ -83,12 +83,12 @@ export async function sendDigests() {
   let sent = 0;
   for (const row of stmt.pending.all()) {
     const user = stmt.user.get(row.user_id);
-    const twins = row.total - row.found_by_them;
+    const found = row.total - row.found_by_them;
     const lines = [];
-    if (twins) lines.push(`${twins} new possible music twin${twins === 1 ? '' : 's'}${row.best ? ` (best match: ${row.best}%)` : ''}`);
+    if (found) lines.push(`${found} new possible musical soulmate${found === 1 ? '' : 's'}${row.best ? ` (best match: ${row.best}%)` : ''}`);
     if (row.found_by_them) lines.push(`${row.found_by_them} ${row.found_by_them === 1 ? 'person is' : 'people are'} looking for someone just like you`);
-    const subject = twins
-      ? `You have ${twins} new possible music twin${twins === 1 ? '' : 's'}`
+    const subject = found
+      ? `You have ${found} new possible musical soulmate${found === 1 ? '' : 's'}`
       : 'Someone is looking for someone just like you';
     const ok = await send(user, subject, `Since our last email:\n\n- ${lines.join('\n- ')}\n\n` +
       'If you both say yes, you can each choose whether to share your Spotify username.' + footer());

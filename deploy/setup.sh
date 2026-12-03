@@ -4,7 +4,7 @@
 # Run on the server as root:
 #   bash setup.sh <your-domain> <git-repo-url>
 # Example:
-#   bash setup.sh musictwin.example.com https://github.com/you/music-twin.git
+#   bash setup.sh sametune.example.com https://github.com/you/sametune.git
 #
 # Safe to run again: it skips or updates what's already there.
 set -euo pipefail
@@ -21,12 +21,12 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 NODE_MAJOR=26              # Node.js LTS line
-APP_USER=musictwin
-APP_HOME=/opt/musictwin
+APP_USER=sametune
+APP_HOME=/opt/sametune
 APP_DIR=$APP_HOME/app      # the code
-DATA_DIR=/var/lib/musictwin # database + backups
-ENV_DIR=/etc/musictwin
-ENV_FILE=$ENV_DIR/musictwin.env
+DATA_DIR=/var/lib/sametune # database + backups
+ENV_DIR=/etc/sametune
+ENV_FILE=$ENV_DIR/sametune.env
 
 step() { echo; echo "==> $*"; }
 
@@ -91,12 +91,12 @@ else
 fi
 (cd "$APP_DIR" && sudo -u "$APP_USER" -H npm ci --omit=dev)
 chmod +x "$APP_DIR"/deploy/*.sh
-ln -sf "$APP_DIR/deploy/admin.sh" /usr/local/bin/musictwin
+ln -sf "$APP_DIR/deploy/admin.sh" /usr/local/bin/sametune
 
 step "Settings file ($ENV_FILE)"
 if [[ ! -f "$ENV_FILE" ]]; then
   cat > "$ENV_FILE" <<EOF
-# SameTune settings. After editing: systemctl restart musictwin
+# SameTune settings. After editing: systemctl restart sametune
 NODE_ENV=production
 BASE_URL=https://$DOMAIN
 HOST=127.0.0.1
@@ -111,6 +111,8 @@ SPOTIFY_LOGIN=0
 
 # Shown on the About, Privacy and Terms pages
 CONTACT_EMAIL=
+# Login emails (comma-separated) of people who may handle reports at https://your-domain/moderate
+MODERATOR_EMAILS=
 # --- Who runs it (shown on the About, Privacy and Terms pages) ---
 OPERATOR_NAME=
 # Optional; some countries (e.g. Germany, Austria) require a postal address on every public website
@@ -133,7 +135,7 @@ SMTP_USER=
 SMTP_PASS=
 MAIL_FROM=
 
-DATABASE_PATH=$DATA_DIR/musictwin.db
+DATABASE_PATH=$DATA_DIR/sametune.db
 BACKUP_DIR=$DATA_DIR/backups
 BACKUP_KEEP_DAYS=14
 DEV_FAKE_LOGIN=0
@@ -148,8 +150,8 @@ chmod 640 "$ENV_FILE"
 step "Background services: website, nightly backup, daily email"
 cp "$APP_DIR"/deploy/*.service "$APP_DIR"/deploy/*.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now musictwin.service musictwin-backup.timer musictwin-digest.timer
-systemctl restart musictwin.service
+systemctl enable --now sametune.service sametune-backup.timer sametune-digest.timer
+systemctl restart sametune.service
 
 step "HTTPS for $DOMAIN"
 sed "s/YOUR_DOMAIN/$DOMAIN/g" "$APP_DIR/deploy/Caddyfile" > /etc/caddy/Caddyfile
@@ -161,10 +163,10 @@ cat <<EOF
 
 Next steps (see DEPLOY.md):
   1. Add your Spotify keys and contact email:   nano $ENV_FILE
-  2. Restart the site:                          systemctl restart musictwin
+  2. Restart the site:                          systemctl restart sametune
   3. In the Spotify dashboard, add this redirect URI:
        https://$DOMAIN/callback
   4. Open https://$DOMAIN (HTTPS can take a minute the first time)
 
-Day-to-day: type  musictwin  to see all commands (status, logs, reports, ban, backup, update).
+Day-to-day: type  sametune  to see all commands (status, logs, reports, ban, backup, update).
 EOF
