@@ -54,13 +54,13 @@ export function privacy() {
       For anything about your data, email ${contact()}.</p>
 
     <h2>2. What we store</h2>
-    <p><strong>From Spotify</strong>, when you show us your account with a playlist: your Spotify username, display name and
+    <p><strong>From Spotify</strong>, when you connect your account with a playlist: your Spotify username, display name and
       the link to your profile. We read only the name and owner of that playlist, nothing else from your account.${config.spotifyLogin ? `
       If you use "Log in with Spotify" instead: also your profile picture and up to 50 of your top artists.
       The login key Spotify gives us is used once and not stored.` : ''}</p>
     <p><strong>From you</strong>: the artists you listen to most, up to 5 top genres (if you add them), the city and country you live in, the country of your Spotify account (if you enter it),
       birth year, star sign, when you usually listen, since when you use Spotify, your favourite artist,
-      the description of the twin you're looking for, and, if you want emails, your email address (once confirmed, it also lets you log in with a link).</p>
+      the description of the twin you're looking for, and your email address. You confirm it when you sign up; it's how you log in (with a link, no password) and, if you turn them on, where match emails go.</p>
     <p><strong>Created while you use SameTune</strong>: your matches and their scores, your answers to them
       ("I'd like to connect" / "Not interested"), whether you shared your Spotify username with a match, blocks and reports, when you confirmed your age and these terms,
       and whether you confirmed your email address.</p>

@@ -11,32 +11,34 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
 
 ## How it works
 
-1. **Show it's your Spotify account.** SameTune shows a name like `SameTune K7Q2XP`. You create a
-   playlist with that name in Spotify (it can stay empty) and paste its link. Only the owner of an
-   account can create playlists in it, so the playlist's owner is your verified Spotify username:
-   nobody can sign up as someone else, and there's no password. Logging in again works the same way
-   (rename the playlist to the new code), or with an email link once you've confirmed your email.
+1. **Sign up with your email.** SameTune sends a link; opening it confirms the address and creates
+   the account. Logging in later works the same way (enter your email, click the link). No passwords.
+2. **Connect your Spotify account, once.** The page first explains why: usernames can be shared
+   after a mutual yes, so nobody may pretend to be someone else. SameTune shows a name like
+   `SameTune K7Q2XP`; you create a playlist with that name in Spotify (it can stay empty) and paste
+   its link. Only the owner of an account can create playlists in it, so the playlist's owner is
+   your verified Spotify username. Each Spotify account can be connected to one SameTune account.
    This works for any number of users; see "Spotify limits" below for why there's no Spotify login.
-2. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
-3. **Two profiles**, both filled in by everyone:
+3. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
+4. **Two profiles**, both filled in by everyone:
    - **About you**: where you live now (closest big city, country), the country of your Spotify
      account (chosen in the form; Spotify stopped providing it to new apps in 2026), age, star sign,
      listening time, on Spotify since, favourite artist, and optionally up to 5 top genres from
      your Spotify Wrapped 2026 (picked from a list of Spotify genre names).
    - **Your twin**: the person you'd love to find: Spotify account country, age range, star sign
      (or any), listening time, on Spotify since (or any), an artist they love.
-4. **Both searches always run** for every pair:
+5. **Both searches always run** for every pair:
    - **Someone like me** compares your profile with theirs, using where you both **live now**.
    - **Someone I describe** compares your twin description with their profile, using the country
      of their **Spotify account** (Spotify only stores a country, not a city).
-5. **Matching** runs every time someone saves their profile or logs in. Only people who share
+6. **Matching** runs every time someone saves their profile or logs in. Only people who share
    at least one artist (or love the twin artist you asked for) are compared, which keeps it fast
    with lots of users.
-6. **Matches page** (your start page once logged in) shows the **highest score** per person,
+7. **Matches page** (your start page once logged in) shows the **highest score** per person,
    closest twin first, with a filter: **Both / Someone like me / Someone I describe**. If someone
    else's twin description fits you, you see them too ("They're looking for someone like you").
-7. **Notification** in the app (badge on "Matches") and optionally by email.
-8. **You decide what to share**: usernames are never shown automatically. Once both people say
+8. **Notification** in the app (badge on "Matches") and optionally by email.
+9. **You decide what to share**: usernames are never shown automatically. Once both people say
    "I'd like to connect", each can choose to share their Spotify username (and stop sharing again),
    nothing else. There is no chat or messaging on purpose: any contact happens outside SameTune, only if both want it.
 
@@ -89,7 +91,8 @@ new one and go through the whole flow. This never works with `NODE_ENV=productio
    (Spotify asks for a redirect URI; use `http://127.0.0.1:3000/callback`. It's only used by the
    optional "Log in with Spotify", see below.)
 2. Copy the **Client ID** and **Client secret** into `.env` (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`).
-3. Restart and click **Get started**. Create a playlist with the name shown, paste its link, done.
+3. Restart, click **Sign up**, and open the link (without SMTP settings, emails are printed in the
+   terminal). Then create a playlist with the name shown and paste its link.
 
 The playlist check and artist search only use the app's own credentials, so they work for any number of
 people. Your Spotify account (the app owner) needs **Spotify Premium** while the app is in development mode.
@@ -140,7 +143,7 @@ DEV_FAKE_LOGIN=0
 
 …and add `https://your-domain.example/callback` as a redirect URI in the Spotify dashboard.
 
-Email notifications are optional. Any SMTP account works (e.g. a free Brevo account or a Gmail
+Email is needed online: people sign up and log in with an email link. Any SMTP account works (e.g. a free Brevo account or a Gmail
 app password); without one, emails are only printed to the server log.
 
 ## Scaling notes

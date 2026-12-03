@@ -104,9 +104,10 @@ Only if you turn on `SPOTIFY_LOGIN=1` ("Log in with Spotify"):
 - **Redirect URIs:** add `https://your-domain.com/callback` (you can keep the `127.0.0.1` one for local testing)
 - **User Management:** add the Spotify accounts (name + the email of their Spotify account) that may use it, at most 5 in development mode
 
-## 6. Email (optional, but recommended)
+## 6. Email (required)
 
-Without it, matches still show up on the site. Emails only go to the server log.
+People sign up and log in with an email link, so the site needs to send email. Without SMTP settings the
+links only go to the server log (fine for testing on your own computer, not for real users).
 
 1. Create a free account at an email service, e.g. [Brevo](https://www.brevo.com) or [Resend](https://resend.com).
    Their free plans have daily limits, which is fine with one summary email per person per day.
@@ -126,7 +127,7 @@ Without it, matches still show up on the site. Emails only go to the server log.
 
 - [ ] `https://your-domain.com` opens with a padlock
 - [ ] `https://your-domain.com/healthz` says `ok`
-- [ ] **Get started**: create the playlist, paste its link, pick artists, fill in both profiles
+- [ ] **Sign up** with your email, open the link, connect Spotify with the playlist, pick artists, fill in both profiles
 - [ ] `musictwin status` shows the site running and both timers scheduled
 - [ ] `musictwin backup` writes a backup
 - [ ] The "Test with fake users" button is **not** on the start page (`DEV_FAKE_LOGIN=0`)

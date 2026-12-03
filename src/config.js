@@ -36,7 +36,7 @@ export const config = {
 
 config.spotifyConfigured = Boolean(config.spotifyClientId && config.spotifyClientSecret);
 // "Log in with Spotify" (OAuth). Off by default: in Spotify's development mode only 5 allowlisted
-// accounts can use it. Without it, people prove their username with a playlist (see /start).
+// accounts can use it. Without it, people verify their username with a playlist (see /spotify).
 config.spotifyLogin = config.spotifyConfigured && env.SPOTIFY_LOGIN === '1';
 
 if (isProd && (!config.sessionSecret || config.sessionSecret === 'change-me')) {

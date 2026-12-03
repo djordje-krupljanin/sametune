@@ -13,7 +13,7 @@ import { queueMatching, isQueued } from './matching.js';
 import { blockFromMatch, isBanned, REPORT_REASONS } from './safety.js';
 import { rateLimit } from './ratelimit.js';
 import { needsConfirmation, sendConfirmation, confirmToken } from './emailverify.js';
-import { sendLoginLinks, useLoginToken } from './loginlink.js';
+import { looksLikeEmail, normalEmail, sendAccountLink, useAccountLink } from './loginlink.js';
 import { notifyMutual, notifyShared } from './notify.js';
 import { COUNTRY_NAME, GENRE_SET, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey } from './data.js';
 import { FAKE_ARTISTS, createFakeUser, searchFakeArtists } from './dev.js';
@@ -52,7 +52,7 @@ app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
 app.use(cookieSession({
   name: 'mt_session',
   keys: [config.sessionSecret],
-  // Long, so people rarely need to log in again (that takes a playlist or an email link)
+  // Long, so people rarely need to log in again (that takes an email link)
   maxAge: 180 * 24 * 60 * 60 * 1000,
   sameSite: 'lax',
   httpOnly: true,
@@ -78,7 +78,7 @@ const stmt = {
   shareA: db.prepare('UPDATE matches SET a_share = :on, b_seen = CASE WHEN :on = 1 THEN 0 ELSE b_seen END WHERE id = :id'),
   shareB: db.prepare('UPDATE matches SET b_share = :on, a_seen = CASE WHEN :on = 1 THEN 0 ELSE a_seen END WHERE id = :id'),
   devUsers: db.prepare(`
-    SELECT u.id, u.spotify_id, u.city,
+    SELECT u.id, u.spotify_id, u.email, u.city,
       (SELECT COUNT(*) FROM matches m WHERE m.user_a = u.id OR m.user_b = u.id) AS match_count
     FROM users u ORDER BY u.id DESC LIMIT 200`),
 };
@@ -92,18 +92,19 @@ app.use((req, res, next) => {
 });
 
 function render(req, res, title, body, status = 200) {
-  const unseen = req.user ? stmt.unseen.get({ me: req.user.id }).n : 0;
+  const unseen = req.user?.confirmed ? stmt.unseen.get({ me: req.user.id }).n : 0;
   // One-time message shown after a redirect ("We sent you a confirmation link…")
   const flash = req.session?.flash || null;
   if (flash) req.session.flash = undefined;
-  res.status(status).type('html').send(views.layout({ title, user: req.user?.confirmed ? req.user : null, unseen, body, flash }));
+  res.status(status).type('html').send(views.layout({ title, user: req.user, unseen, body, flash }));
 }
 
-const requireUser = (req, res, next) => (req.user ? next() : res.redirect('/'));
-const requireConfirmed = (req, res, next) => (req.user?.confirmed ? next() : res.redirect(req.user ? '/confirm' : '/'));
+// Account steps: 1. confirmed email (= the account exists) → 2. verified Spotify account → 3. profile filled in
+const requireUser = (req, res, next) => (req.user ? next() : res.redirect('/login'));
+const requireConfirmed = (req, res, next) => (req.user?.confirmed ? next() : res.redirect(req.user ? '/spotify' : '/login'));
 
 function nextStep(user) {
-  if (!user.confirmed) return '/confirm';
+  if (!user.confirmed) return '/spotify';
   if (!user.complete) return '/profile';
   return '/matches';
 }
@@ -119,7 +120,44 @@ app.get('/privacy', (req, res) => render(req, res, 'Privacy policy', legal.priva
 app.get('/terms', (req, res) => render(req, res, 'Terms of use', legal.terms()));
 app.get('/about', (req, res) => render(req, res, 'About', legal.about()));
 
-// ---------- Sign up / log in with a playlist ----------
+// ---------- Step 1: sign up / log in with an email link (no passwords) ----------
+// The same form does both: the link creates the account if the address is new (see loginlink.js).
+
+const emailPage = (mode) => (req, res) => {
+  if (req.user) return res.redirect(nextStep(req.user));
+  render(req, res, mode === 'signup' ? 'Sign up' : 'Log in', views.emailLogin({ mode }));
+};
+app.get('/signup', emailPage('signup'));
+app.get('/login', emailPage('login'));
+
+app.post('/login', strictLimit(), (req, res) => {
+  const mode = req.body.mode === 'signup' ? 'signup' : 'login';
+  const email = normalEmail(req.body.email);
+  if (!looksLikeEmail(email)) {
+    return render(req, res, mode === 'signup' ? 'Sign up' : 'Log in',
+      views.emailLogin({ mode, email, error: 'That email address doesn\'t look right.' }), 400);
+  }
+  // Not awaited, and the same answer for new and known addresses: neither the reply nor its timing
+  // tells anyone who has an account
+  sendAccountLink(email).catch((err) => console.error('Email link failed:', err.message));
+  render(req, res, 'Check your inbox', views.checkInbox(email));
+});
+
+// Email apps sometimes open links to scan them, so the link itself only shows a button
+app.get('/login/link', (req, res) => render(req, res, 'Log in', views.loginLink(String(req.query.token || ''))));
+
+app.post('/login/link', strictLimit(), (req, res) => {
+  const result = useAccountLink(req.body.token);
+  if (!result) {
+    return render(req, res, 'Link expired', views.message('This link doesn\'t work anymore',
+      'Links work once, for 30 minutes. Ask for a new one.', { href: '/login', label: 'Get a new link' }), 400);
+  }
+  req.session = { uid: result.user.id }; // a fresh session for the new login
+  if (result.created) req.session.flash = 'Your email is confirmed and your account is created. One more step: connect your Spotify account.';
+  res.redirect(nextStep(result.user));
+});
+
+// ---------- Step 2: verify the Spotify account with a playlist (once per account) ----------
 // The person creates a playlist named with a code we show them and pastes its link. Only the owner of a
 // Spotify account can create playlists in it, so the playlist's owner is their verified username.
 // Works with any number of users: it only uses the app's own Spotify credentials, not a Spotify login.
@@ -138,18 +176,47 @@ function verifyCode(req) {
   return code;
 }
 
-app.get('/start', (req, res) => {
-  if (req.user?.confirmed) return res.redirect(nextStep(req.user));
-  const code = config.spotifyConfigured ? verifyCode(req) : null;
-  render(req, res, 'Get started', views.verify({ name: code && playlistName(code), configured: config.spotifyConfigured }));
+const spotifyPage = (req, extra = {}) => views.verify({
+  name: config.spotifyConfigured ? playlistName(verifyCode(req)) : null,
+  configured: config.spotifyConfigured,
+  spotifyLogin: config.spotifyLogin,
+  ...extra,
 });
 
-app.post('/start', strictLimit(), async (req, res, next) => {
-  if (!config.spotifyConfigured) return res.redirect('/start');
+app.get('/spotify', requireUser, (req, res) => {
+  if (req.user.confirmed) return res.redirect(nextStep(req.user));
+  render(req, res, 'Connect Spotify', spotifyPage(req));
+});
+
+// Shared by the playlist check and "Log in with Spotify": links the username, or says why it can't
+function connectSpotify(req, res, profile, topArtists = null) {
+  if (isBanned(profile.spotify_id)) {
+    return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use SameTune.'), 403);
+  }
+  const owner = users.getUserBySpotify(profile.spotify_id);
+  if (owner && owner.id !== req.user.id && !owner.email_verified && !req.user.complete) {
+    const user = users.adoptOldAccount(owner.id, req.user);
+    req.session.uid = user.id;
+    req.session.verify = undefined;
+    return user;
+  }
+  if (owner && owner.id !== req.user.id) {
+    return render(req, res, 'Connect Spotify', spotifyPage(req, {
+      error: `The Spotify account @${profile.spotify_id} is already connected to another SameTune account. Each Spotify account can only be used once. Log in with the email address of that account instead.`,
+    }), 409);
+  }
+  const user = users.linkSpotify(req.user.id, profile, topArtists);
+  req.session.verify = undefined; // a code works only once
+  return user;
+}
+
+app.post('/spotify', requireUser, strictLimit(), async (req, res, next) => {
+  if (req.user.confirmed) return res.redirect(nextStep(req.user));
+  if (!config.spotifyConfigured) return res.redirect('/spotify');
   const code = verifyCode(req);
   const name = playlistName(code);
   const link = String(req.body.link || '').slice(0, 500);
-  const fail = (error) => render(req, res, 'Get started', views.verify({ name, configured: true, link, error }), 400);
+  const fail = (error) => render(req, res, 'Connect Spotify', spotifyPage(req, { link, error }), 400);
   try {
     const id = await spotify.readPlaylistLink(link);
     if (!id) {
@@ -162,72 +229,33 @@ app.post('/start', strictLimit(), async (req, res, next) => {
     if (!squash(`${playlist.name} ${playlist.description}`).includes(code)) {
       return fail(`That playlist is called "${playlist.name}". Rename it to "${name}" and press "Check" again.`);
     }
-    if (isBanned(playlist.owner.spotify_id)) {
-      return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use SameTune.'), 403);
-    }
-    const user = users.upsertVerifiedUser(playlist.owner);
-    req.session.verify = undefined; // a code works only once
-    req.session.uid = user.id;
-    req.session.flash = `Done! You're @${user.spotify_id}. You can delete the "${name}" playlist now.`;
+    const user = connectSpotify(req, res, playlist.owner);
+    if (!user) return; // a page explaining why was already shown
+    req.session.flash = `Done! Your Spotify account @${user.spotify_id} is connected. You can delete the "${name}" playlist now.`;
     res.redirect(nextStep(user));
   } catch (err) {
     next(err);
   }
 });
 
-// ---------- Log in again with an email link ----------
+// ---------- Optional: connect with "Log in with Spotify" (only with SPOTIFY_LOGIN=1, see config.js) ----------
 
-app.get('/login/email', (req, res) => render(req, res, 'Log in', views.emailLogin()));
-
-app.post('/login/email', strictLimit(), async (req, res, next) => {
-  const email = String(req.body.email || '').trim().slice(0, 200);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return render(req, res, 'Log in', views.emailLogin({ email, error: 'That email address doesn\'t look right.' }), 400);
-  }
-  try {
-    // Not awaited, and the same answer whether or not the address is known: neither the reply nor its
-    // timing tells anyone who is on SameTune
-    sendLoginLinks(email).catch((err) => console.error('Login link failed:', err.message));
-    render(req, res, 'Check your inbox', views.message('Check your inbox',
-      `If ${email} belongs to a SameTune account with a confirmed email address, we just sent it a login link. It works for 30 minutes. No email? Check your spam folder, or log in with a playlist instead.`,
-      { href: '/start', label: 'Log in with a playlist' }));
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Email apps sometimes open links to scan them, so the link itself only shows a button
-app.get('/login/link', (req, res) => render(req, res, 'Log in', views.loginLink(String(req.query.token || ''))));
-
-app.post('/login/link', strictLimit(), (req, res) => {
-  const userId = useLoginToken(req.body.token);
-  const user = userId && users.getUser(userId);
-  if (!user) {
-    return render(req, res, 'Link expired', views.message('This link doesn\'t work anymore',
-      'Login links work once, for 30 minutes. Ask for a new one, or log in with a playlist.', { href: '/login/email', label: 'Get a new link' }), 400);
-  }
-  req.session.uid = user.id;
-  res.redirect(nextStep(user));
-});
-
-// ---------- "Log in with Spotify" (only with SPOTIFY_LOGIN=1, see config.js) ----------
-
-app.get('/login', strictLimit(), (req, res) => {
-  if (!config.spotifyLogin) return res.redirect('/start');
+app.get('/spotify/login', requireUser, strictLimit(), (req, res) => {
+  if (!config.spotifyLogin || req.user.confirmed) return res.redirect('/spotify');
   const state = crypto.randomBytes(16).toString('hex');
   req.session.oauthState = state;
-  res.redirect(spotify.authorizeUrl(state, { showDialog: req.query.switch === '1' }));
+  res.redirect(spotify.authorizeUrl(state, { showDialog: true }));
 });
 
-app.get('/callback', strictLimit(), async (req, res, next) => {
-  if (!config.spotifyLogin) return res.redirect('/start');
+app.get('/callback', requireUser, strictLimit(), async (req, res, next) => {
+  if (!config.spotifyLogin || req.user.confirmed) return res.redirect('/spotify');
   try {
     const { code, state, error } = req.query;
     const expected = req.session.oauthState;
     req.session.oauthState = undefined;
-    if (error) return render(req, res, 'Login cancelled', views.message('Login cancelled', 'Spotify login was cancelled, so nothing was saved.'));
+    if (error) return res.redirect('/spotify');
     if (!code || !state || state !== expected) {
-      return render(req, res, 'Login failed', views.message('Login failed', 'That login link expired or was invalid. Please try again.'), 400);
+      return render(req, res, 'Login failed', views.message('Spotify login failed', 'That link expired or was invalid. Please try again.', { href: '/spotify', label: 'Back' }), 400);
     }
     const token = await spotify.exchangeCode(String(code));
     let profile;
@@ -238,36 +266,17 @@ app.get('/callback', strictLimit(), async (req, res, next) => {
       // for accounts that aren't on the app's User Management list.
       if (err.status !== 403) throw err;
       console.warn('Spotify login refused (403): account is probably not on the User Management list.');
-      return render(req, res, 'Closed test', views.message('SameTune is in a closed test',
-        'Right now only a few invited Spotify accounts can log in. If you\'d like to join, ask the person who runs SameTune to add your Spotify account. If they already did, check that they used the email address of the Spotify account you logged in with.'), 403);
-    }
-    if (isBanned(profile.spotify_id)) {
-      return render(req, res, 'Account blocked', views.message('Account blocked', 'This Spotify account can\'t use SameTune.'), 403);
+      return render(req, res, 'Closed test', views.message('Spotify login is in a closed test',
+        'Right now only a few invited Spotify accounts can use "Log in with Spotify". Please connect your account with the playlist instead: it works for everyone.', { href: '/spotify', label: 'Use the playlist' }), 403);
     }
     const top = await spotify.getTopArtists(token.access_token);
-    const user = users.upsertSpotifyUser(profile, top);
-    req.session.uid = user.id;
-    if (user.complete) queueMatching(user.id); // top artists may have changed
+    const user = connectSpotify(req, res, profile, top);
+    if (!user) return;
+    req.session.flash = `Done! Your Spotify account @${user.spotify_id} is connected.`;
     res.redirect(nextStep(user));
   } catch (err) {
     next(err);
   }
-});
-
-app.get('/confirm', requireUser, (req, res) => {
-  if (req.user.confirmed) return res.redirect(nextStep(req.user));
-  render(req, res, 'Is this you?', views.confirm(req.user));
-});
-
-app.post('/confirm', requireUser, (req, res) => {
-  if (req.body.answer === 'yes') {
-    users.confirmUser(req.user.id);
-    return res.redirect('/profile');
-  }
-  // Not their account: forget the unconfirmed profile and let them pick another Spotify login
-  if (!req.user.confirmed) users.deleteUser(req.user.id);
-  req.session = null;
-  res.redirect(config.spotifyLogin ? '/login?switch=1' : config.devFakeLogin ? '/dev/login' : '/start');
 });
 
 app.post('/logout', (req, res) => {
@@ -294,7 +303,7 @@ function readProfileForm(body, user, artists) {
     since_year: Number.parseInt(body.since_year, 10),
     fav_artist: String(body.fav_artist || ''),
     fav_artist_name: String(body.fav_artist_name || '').trim().slice(0, 100),
-    email: String(body.email || '').trim().slice(0, 200),
+    email: user.email || '', // the account's login address (not changed here)
     notify_email: body.notify_email === 'on',
   };
   // Optional top genres from Spotify Wrapped: only names from our list, at most 5
@@ -312,8 +321,6 @@ function readProfileForm(body, user, artists) {
   if (!ZODIAC_KEYS.has(values.zodiac)) errors.push('Please choose your star sign.');
   if (!LISTEN_KEYS.has(values.listen_time)) errors.push('Please choose when you usually listen.');
   if (!(values.since_year >= SPOTIFY_LAUNCH_YEAR && values.since_year <= year)) errors.push('Please choose since when you use Spotify.');
-  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.push('That email address doesn\'t look right.');
-  if (values.notify_email && !values.email) errors.push('Add an email address to get email notifications.');
   values.agree = body.agree === 'on';
   if (!user.terms_accepted_at && !values.agree) {
     errors.push(`Please confirm that you're at least ${config.minAge} and agree to the terms and privacy policy.`);
@@ -405,7 +412,7 @@ app.post('/profile', requireConfirmed, strictLimit(), async (req, res, next) => 
   }
   users.saveProfile(req.user.id, profile);
   users.acceptTerms(req.user.id);
-  // New or changed email address: send a confirmation link (unless a fresh one is already on its way)
+  // Older accounts may have an email address that was never confirmed: send a link (unless one is on its way)
   const saved = users.getUser(req.user.id);
   const linkPending = saved.email === req.user.email && saved.email_token_expires > Date.now();
   if (needsConfirmation(saved) && !linkPending) {
@@ -580,8 +587,9 @@ if (config.devFakeLogin) {
 
   app.post('/dev/new', (req, res) => {
     const user = createFakeUser(`tester-${crypto.randomBytes(3).toString('hex')}`);
+    users.confirmUser(user.id); // fake users skip the email and Spotify steps
     req.session = { uid: user.id };
-    res.redirect(nextStep(user));
+    res.redirect('/profile');
   });
 }
 

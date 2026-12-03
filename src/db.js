@@ -14,13 +14,13 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY,
-    spotify_id    TEXT NOT NULL UNIQUE,
+    spotify_id    TEXT UNIQUE,                 -- NULL until the Spotify account is verified
     display_name  TEXT,
     profile_url   TEXT,
     image_url     TEXT,
-    email         TEXT,
+    email         TEXT,                        -- the account's login address
     notify_email  INTEGER NOT NULL DEFAULT 0,
-    confirmed     INTEGER NOT NULL DEFAULT 0,  -- user confirmed "yes, this is my Spotify profile"
+    confirmed     INTEGER NOT NULL DEFAULT 0,  -- 1 = Spotify account verified (playlist check or Spotify login)
     complete      INTEGER NOT NULL DEFAULT 0,  -- criteria form filled out
     city          TEXT,
     city_key      TEXT,                        -- normalised city for comparing
@@ -79,7 +79,51 @@ for (const [name, type] of Object.entries(TWIN_COLUMNS)) {
 // The twin profile and Spotify country are now required: older profiles must be filled in again
 if (userColumns.size && !userColumns.has('spotify_country')) db.exec('UPDATE users SET complete = 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_users_twin_artist ON users(twin_artist_id)');
+// Accounts used to start with a Spotify username (NOT NULL). Now they start with an email address and
+// the username is added once verified, so older databases get the column rebuilt as nullable.
+// Done the way SQLite recommends: foreign keys off, copy into a new table, swap, check, foreign keys on.
+const spotifyCol = db.prepare('PRAGMA table_info(users)').all().find((c) => c.name === 'spotify_id');
+if (spotifyCol?.notnull) {
+  const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  const newSql = sql
+    .replace(/^CREATE TABLE "?users"?/, 'CREATE TABLE users_new')
+    .replace(/spotify_id(\s+)TEXT NOT NULL UNIQUE/, 'spotify_id$1TEXT UNIQUE');
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name).join(', ');
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('BEGIN');
+  try {
+    db.exec(newSql);
+    db.exec(`INSERT INTO users_new (${cols}) SELECT ${cols} FROM users`);
+    db.exec('DROP TABLE users');
+    db.exec('ALTER TABLE users_new RENAME TO users');
+    if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('foreign key check failed');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+db.exec('CREATE INDEX IF NOT EXISTS idx_users_twin_artist ON users(twin_artist_id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)');
+// One account per confirmed email address (it's the login). Skipped if an old database has duplicates.
+try {
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_verified ON users(email COLLATE NOCASE) WHERE email_verified = 1');
+} catch (err) {
+  console.warn('⚠️  Some confirmed email addresses are used by more than one account:', err.message);
+}
+
+// Sign-up and login links: the account is created (or found) when the link is opened
+db.exec(`
+  CREATE TABLE IF NOT EXISTS email_links (
+    token_hash TEXT PRIMARY KEY,   -- SHA-256 of the token in the link (the token itself is never stored)
+    email      TEXT NOT NULL,
+    expires    INTEGER NOT NULL,   -- ms since epoch
+    created    INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_email_links_email ON email_links(email COLLATE NOCASE);
+`);
 
 // Older versions stored the scores differently: drop them (matches are rebuilt on the next save/login).
 const matchColumns = new Set(db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name));

@@ -25,8 +25,8 @@ Checked on 2 December 2026:
 | Search returns at most 10 results | Fine: artist search asks for 8 |
 | Extended quota (no user limit) is in practice only for businesses (reportedly ~250k monthly users) | A hobby project will very likely be rejected |
 
-- [x] 🔴 **The 5-user limit.** ✅ Done: people prove their Spotify username with a playlist named with a code
-      (`/start`), log in again the same way or with an email link, and pick their artists themselves.
+- [x] 🔴 **The 5-user limit.** ✅ Done: people sign up with an email link, then verify their Spotify username once with a playlist named with a code
+      (`/spotify`), log in with an email link, and pick their artists themselves.
       "Log in with Spotify" is still in the code, off unless `SPOTIFY_LOGIN=1`.
 - [ ] 🔴 **Test the playlist check for real** with a few friends, on phone and computer: creating the playlist,
       Share → Copy link, pasting it. Check that a brand-new playlist is public by default, and that
@@ -181,7 +181,8 @@ Checked on 2 December 2026:
 
 These are handled in the current code, so no work is needed. Good to know when you go through the list:
 
-- Login only through Spotify (nobody can claim someone else's username), no passwords stored
+- Sign-up and login by email link (address confirmed before the account exists), no passwords stored
+- Spotify username verified with a playlist, one SameTune account per Spotify account (nobody can claim someone else's username)
 - Spotify login tokens aren't kept
 - Spotify usernames only shown after both say yes
 - Block and report on every match, bans, blocks survive account deletion

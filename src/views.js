@@ -13,13 +13,26 @@ const options = (list, selected, placeholder) =>
   list.map(([v, label]) => `<option value="${h(v)}"${String(v) === String(selected ?? '') ? ' selected' : ''}>${h(label)}</option>`).join('');
 
 export function layout({ title, user, unseen = 0, body, flash = null }) {
-  const nav = user
-    ? `<nav>
+  let nav;
+  if (user?.confirmed) {
+    nav = `<nav>
         <a href="/matches">Matches${unseen ? ` <span class="badge" aria-label="${unseen} new">${unseen}</span>` : ''}</a>
         <a href="/profile">My profile</a>
         <form method="post" action="/logout"><button class="link">Log out</button></form>
-      </nav>`
-    : '';
+      </nav>`;
+  } else if (user) {
+    // Account exists, Spotify not connected yet
+    nav = `<nav>
+        <a href="/spotify">Connect Spotify</a>
+        <form method="post" action="/logout"><button class="link">Log out</button></form>
+      </nav>`;
+  } else {
+    nav = `<nav>
+        <a href="/#how">How it works</a>
+        <a href="/login">Log in</a>
+        <a class="btn small-btn" href="/signup">Sign up</a>
+      </nav>`;
+  }
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -46,37 +59,90 @@ export function layout({ title, user, unseen = 0, body, flash = null }) {
 </html>`;
 }
 
+// Welcome page for visitors who aren't logged in: same layout as the app, with what SameTune is
 export function home({ devLogin }) {
-  const start = config.spotifyConfigured
-    ? `<a class="btn big" href="/start">Get started</a>
-       ${config.spotifyLogin ? '<p><a class="btn ghost" href="/login">Log in with Spotify</a></p>' : ''}
-       <p class="muted">Already joined? <a href="/start">Log in with your playlist</a> or <a href="/login/email">get a login link by email</a>.</p>`
-    : '<p class="notice">Spotify isn\'t set up yet: add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to <code>.env</code>.</p>';
   return `
-  <section class="hero">
-    <h1>Somewhere out there, someone listens <em>exactly</em> like you.</h1>
-    <p class="lead">Show us your Spotify account, tell us a little about yourself, and we'll let you know when we find your music twin.
-      The more people join, the better the chances.</p>
-    ${start}
-    ${devLogin ? '<p><a class="btn ghost" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
+  <h1>Find your music twin</h1>
+  <section class="card intro">
+    <p class="lead-left">Somewhere out there, someone listens <em>exactly</em> like you.</p>
+    <p>SameTune finds people with the same taste in music. You tell us the artists and genres you love and a little about
+      yourself, and we compare you with everyone else: we look for <strong>someone like you</strong> and for
+      <strong>the twin you describe</strong> at the same time. When someone fits, we let you know.</p>
+    <p>If you both say "I'd like to connect", you each decide whether to share your Spotify username. Nothing else is
+      ever shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
+    <div class="row">
+      <a class="btn big" href="/signup">Sign up</a>
+      <a class="btn ghost" href="/login">Log in</a>
+    </div>
+    ${devLogin ? '<p><a class="btn ghost small-btn" href="/dev/login">Test with fake users (dev mode)</a></p>' : ''}
   </section>
-  <section class="steps">
-    <div><span>1</span><h3>Show it's your Spotify</h3><p>Make an empty playlist with a name we give you and paste its link. Takes a minute, no password needed.</p></div>
-    <div><span>2</span><h3>Two profiles</h3><p>Pick the artists you love, tell us about you and the twin you'd love to find. We search for both at once.</p></div>
-    <div><span>3</span><h3>Get matched</h3><p>When someone scores high enough, you're notified. If you both say yes, you each decide whether to share your Spotify username.</p></div>
+  <h2 id="how">How it works</h2>
+  <section class="steps four">
+    <div><span>1</span><h3>Sign up with your email</h3><p>We send you a link to confirm it. No password to remember.</p></div>
+    <div><span>2</span><h3>Connect your Spotify</h3><p>Create a playlist with a name we give you. It proves the account is yours, so nobody can pretend to be you.</p></div>
+    <div><span>3</span><h3>Fill in your profiles</h3><p>Your artists, your top genres from Spotify Wrapped, a bit about you, and the twin you'd love to find.</p></div>
+    <div><span>4</span><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div>
   </section>`;
 }
 
-// Sign up / log in: prove the Spotify username with a playlist named with a code
-export function verify({ name, configured, link = '', error = null }) {
+// Sign up and log in: the same email form (the link creates the account if the address is new)
+export function emailLogin({ mode = 'login', email = '', error = null } = {}) {
+  const signup = mode === 'signup';
+  return `
+  <section class="card narrow">
+    <h1>${signup ? 'Create your account' : 'Log in'}</h1>
+    <p class="muted">${signup
+      ? 'Enter your email address. We\'ll send you a link: opening it confirms the address and creates your account. No password needed.'
+      : 'Enter the email address of your account and we\'ll send you a link to log in. No password needed.'}</p>
+    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+    <form method="post" action="/login" class="paste-form">
+      <input type="hidden" name="mode" value="${signup ? 'signup' : 'login'}">
+      <input type="email" name="email" value="${h(email)}" required maxlength="200" autocomplete="email"
+        placeholder="you@example.com" aria-label="Email address">
+      <button class="btn">Send me a link</button>
+    </form>
+    ${signup ? '<p class="muted small">Your email is only used to log in and, if you want, to tell you about matches. It\'s never shown to anyone. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>' : ''}
+    <p class="small">${signup ? 'Already have an account? <a href="/login">Log in</a>' : 'New here? <a href="/signup">Create an account</a>'}</p>
+  </section>`;
+}
+
+export function checkInbox(email) {
+  return `
+  <section class="card narrow">
+    <h1>Check your inbox</h1>
+    <p>We sent a link to <strong>${h(email)}</strong>. Open it within 30 minutes to continue.</p>
+    <p class="muted">Nothing there? Look in your spam folder, or <a href="/login">try again</a> in a minute.</p>
+  </section>`;
+}
+
+export function loginLink(token) {
+  return `
+  <section class="card narrow center">
+    <h1>Continue to SameTune</h1>
+    <form method="post" action="/login/link">
+      <input type="hidden" name="token" value="${h(token)}">
+      <button class="btn big">Continue</button>
+    </form>
+  </section>`;
+}
+
+// Step 2: connect the Spotify account with a playlist named with a code (explains why first)
+export function verify({ name, configured, spotifyLogin = false, link = '', error = null }) {
   if (!configured) {
     return `<section class="card narrow"><h1>Not set up yet</h1>
       <p>Spotify isn't set up yet: add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to <code>.env</code>.</p></section>`;
   }
   return `
   <section class="card narrow verify">
-    <h1>Show us your Spotify account</h1>
-    <p class="muted">No password and no Spotify login: you just make a playlist only you could make. Works for new and returning people.</p>
+    <h1>Connect your Spotify account</h1>
+    <div class="why">
+      <h2>Why a playlist?</h2>
+      <p>When you and a match both say yes, you can choose to share your Spotify username. So we need to be sure it's
+        really yours, and that nobody can sign up pretending to be you.</p>
+      <p>Only the owner of a Spotify account can create playlists in it. If a playlist with the name below shows up in
+        your account, we know it's yours. No Spotify password or login needed: we only read the playlist's name and who
+        owns it, and you can delete it right after.</p>
+    </div>
     ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
     <ol class="verify-steps">
       <li>
@@ -93,39 +159,15 @@ export function verify({ name, configured, link = '', error = null }) {
       <li>
         <strong>Paste the playlist's link here</strong>
         <small>In the playlist, tap ⋯ → Share → Copy link.</small>
-        <form method="post" action="/start" class="paste-form">
+        <form method="post" action="/spotify" class="paste-form">
           <input name="link" value="${h(link)}" required autocomplete="off" inputmode="url"
             placeholder="https://open.spotify.com/playlist/…" aria-label="Link to the playlist">
           <button class="btn">Check</button>
         </form>
       </li>
     </ol>
-    <p class="muted small">We only read the playlist's name and who owns it. Afterwards you can delete it.
-      Already joined and confirmed your email? <a href="/login/email">Get a login link by email</a> instead.</p>
-  </section>`;
-}
-
-export function emailLogin({ email = '', error = null } = {}) {
-  return `
-  <section class="card narrow">
-    <h1>Log in by email</h1>
-    <p class="muted">Works if you confirmed your email address on your profile. Otherwise <a href="/start">log in with a playlist</a>.</p>
-    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
-    <form method="post" action="/login/email" class="paste-form">
-      <input type="email" name="email" value="${h(email)}" required maxlength="200" placeholder="you@example.com" aria-label="Email address">
-      <button class="btn">Send me a link</button>
-    </form>
-  </section>`;
-}
-
-export function loginLink(token) {
-  return `
-  <section class="card narrow center">
-    <h1>Log in to SameTune</h1>
-    <form method="post" action="/login/link">
-      <input type="hidden" name="token" value="${h(token)}">
-      <button class="btn big">Log in</button>
-    </form>
+    <p class="muted small">You only do this once. Each Spotify account can be connected to one SameTune account.</p>
+    ${spotifyLogin ? '<p class="small">Or <a href="/spotify/login">connect with "Log in with Spotify"</a> (only works for invited test accounts).</p>' : ''}
   </section>`;
 }
 
@@ -133,24 +175,6 @@ export function message(title, text, link = { href: '/', label: 'Back to start' 
   return `<section class="card narrow"><h1>${h(title)}</h1><p>${h(text)}</p><a class="btn" href="${h(link.href)}">${h(link.label)}</a></section>`;
 }
 
-export function confirm(user) {
-  return `
-  <section class="card narrow center">
-    <h1>Is this you?</h1>
-    <p>We found this Spotify profile:</p>
-    <div class="profile-chip">
-      ${user.image_url ? `<img src="${h(user.image_url)}" alt="" width="72" height="72">` : '<div class="avatar">🎵</div>'}
-      <div><strong>${h(user.display_name)}</strong><br><span class="muted">@${h(user.spotify_id)}</span></div>
-    </div>
-    <p><a href="${h(user.profile_url)}" target="_blank" rel="noopener">Open the profile on Spotify ↗</a></p>
-    <form method="post" action="/confirm" class="row">
-      <button class="btn" name="answer" value="yes">Yes, that's me</button>
-      <button class="btn ghost" name="answer" value="no">No, use another account</button>
-    </form>
-  </section>`;
-}
-
-// A <select> of the user's top artists plus a live Spotify search (see public/app.js)
 // Top genres: chips plus a dropdown of Spotify genre names, grouped (see public/app.js)
 function genrePicker(selected) {
   const groups = GENRE_GROUPS.map(([group, list]) =>
@@ -178,6 +202,7 @@ function myArtists(artists) {
     </div>`;
 }
 
+// A <select> of the user's artists plus a live Spotify search (see public/app.js)
 function artistPicker({ field, topArtists, selected, selectedName, placeholder, required }) {
   const opts = topArtists.map((a) => [a.id, a.name]);
   if (selected && !opts.some(([id]) => id === selected)) opts.unshift([selected, selectedName || selected]);
@@ -305,17 +330,13 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
       <fieldset class="profile-block">
         <legend>Notifications</legend>
-        <label>Email (optional, never shown to anyone. Lets you log in again with an email link)
-          <input type="email" name="email" maxlength="200" value="${h(v.email)}" placeholder="you@example.com">
-        </label>
-        ${user.email && user.email === v.email
-          ? (user.email_verified
-            ? '<p class="email-status ok">✓ Email address confirmed</p>'
-            : `<p class="email-status">Not confirmed yet: check your inbox (and spam) for our link.
-                <button class="link" formaction="/profile/resend-email" formnovalidate>Send the link again</button></p>`)
+        <p class="fixed-line">Your email: <strong>${h(user.email || 'none')}</strong> <span class="muted">(your login, never shown to anyone)</span></p>
+        ${user.email && !user.email_verified
+          ? `<p class="email-status">Not confirmed yet: check your inbox (and spam) for our link.
+              <button class="link" formaction="/profile/resend-email" formnovalidate>Send the link again</button></p>`
           : ''}
         <label class="check"><input type="checkbox" name="notify_email"${v.notify_email ? ' checked' : ''}> Email me when I get a possible match</label>
-        <small>We'll send a link to confirm your address first. You'll always see new matches here on the site too.</small>
+        <small>At most one short summary a day. You'll always see new matches here on the site too.</small>
       </fieldset>
 
       ${user.terms_accepted_at ? '' : `
@@ -460,7 +481,7 @@ export function devLogin(users) {
     <p class="muted">Only available when DEV_FAKE_LOGIN=1. Run <code>npm run seed</code> to create fake users.</p>
     <form method="post" action="/dev/new"><button class="btn">Create a brand new test user</button></form>
     <ul class="dev-users">
-      ${users.map((u) => `<li><form method="post" action="/dev/login/${u.id}"><button class="link">@${h(u.spotify_id)}</button></form>
+      ${users.map((u) => `<li><form method="post" action="/dev/login/${u.id}"><button class="link">${u.spotify_id ? `@${h(u.spotify_id)}` : h(u.email || `account ${u.id}`)}</button></form>
         <span class="muted">${h(u.city || 'no profile yet')} · ${u.match_count} matches</span></li>`).join('')}
     </ul>
   </section>`;

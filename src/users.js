@@ -12,16 +12,16 @@ const stmt = {
       spotify_country = COALESCE(excluded.spotify_country, users.spotify_country),
       spotify_country_verified = MAX(users.spotify_country_verified, excluded.spotify_country_verified)
     RETURNING *`),
-  // Username proven with the playlist check: no email, country, picture or artists from Spotify,
-  // so existing values are kept. The person proved the account is theirs, so it's confirmed right away.
-  upsertVerified: db.prepare(`
-    INSERT INTO users (spotify_id, display_name, profile_url, confirmed)
-    VALUES (:spotify_id, :display_name, :profile_url, 1)
-    ON CONFLICT (spotify_id) DO UPDATE SET
-      display_name = excluded.display_name,
-      profile_url  = excluded.profile_url,
-      confirmed    = 1
+  // The logged-in account proved it owns this Spotify username (playlist check or Spotify login)
+  linkSpotify: db.prepare(`
+    UPDATE users SET spotify_id = :spotify_id, display_name = :display_name, profile_url = :profile_url,
+      image_url = COALESCE(:image_url, image_url),
+      spotify_country = COALESCE(:spotify_country, spotify_country),
+      spotify_country_verified = MAX(spotify_country_verified, :spotify_country IS NOT NULL),
+      confirmed = 1
+    WHERE id = :id
     RETURNING *`),
+  bySpotify: db.prepare('SELECT * FROM users WHERE spotify_id = ?'),
   byId: db.prepare('SELECT * FROM users WHERE id = ?'),
   clearTop: db.prepare('DELETE FROM user_artists WHERE user_id = ? AND rank > 0'),
   clearFav: db.prepare('DELETE FROM user_artists WHERE user_id = ? AND rank = 0'),
@@ -36,9 +36,7 @@ const stmt = {
       city = :city, city_key = :city_key, country = :country, birth_year = :birth_year,
       zodiac = :zodiac, listen_time = :listen_time, since_year = :since_year,
       fav_artist_id = :fav_artist_id, genres = :genres,
-      -- a changed email address has to be confirmed again (SQLite compares with the old value here)
-      email_verified = CASE WHEN email IS :email THEN email_verified ELSE 0 END,
-      email = :email, notify_email = :notify_email,
+      notify_email = :notify_email,
       spotify_country = CASE WHEN spotify_country_verified = 1 THEN spotify_country ELSE :spotify_country END,
       twin_country = :twin_country, twin_age_min = :twin_age_min, twin_age_max = :twin_age_max,
       twin_zodiac = :twin_zodiac, twin_listen_time = :twin_listen_time, twin_since_year = :twin_since_year,
@@ -59,11 +57,34 @@ function setTopArtists(userId, artists) {
   artists.forEach((a, i) => stmt.addArtist.run(userId, a.id, a.name, i + 1));
 }
 
-export const upsertVerifiedUser = (profile) => stmt.upsertVerified.get({
-  spotify_id: profile.spotify_id,
-  display_name: profile.display_name ?? null,
-  profile_url: profile.profile_url ?? null,
-});
+export const getUserBySpotify = (spotifyId) => stmt.bySpotify.get(spotifyId) || null;
+
+// An account from before email sign-up (made with the playlist alone, no confirmed email) whose owner now
+// signed up with an email and proved the same Spotify username again: the new, still empty account is
+// removed and its confirmed email moves to the old one, so the old profile and matches are kept.
+export function adoptOldAccount(oldId, newUser) {
+  return tx(() => {
+    stmt.remove.run(newUser.id);
+    db.prepare("UPDATE users SET email = ?, email_verified = 1, notify_email = 1, confirmed = 1 WHERE id = ?").run(newUser.email, oldId);
+    return stmt.byId.get(oldId);
+  });
+}
+
+// Adds the verified Spotify username to an account. Spotify login also brings the top artists.
+export function linkSpotify(userId, profile, topArtists = null) {
+  return tx(() => {
+    const user = stmt.linkSpotify.get({
+      id: userId,
+      spotify_id: profile.spotify_id,
+      display_name: profile.display_name ?? profile.spotify_id,
+      profile_url: profile.profile_url ?? null,
+      image_url: profile.image_url ?? null,
+      spotify_country: profile.spotify_country ?? null,
+    });
+    if (topArtists?.length) setTopArtists(userId, topArtists);
+    return user;
+  });
+}
 
 // Called on every login: creates the user the first time, refreshes profile + top artists after that.
 export function upsertSpotifyUser(profile, topArtists) {
@@ -94,7 +115,6 @@ export function saveProfile(id, p) {
       since_year: p.since_year,
       fav_artist_id: p.fav.id,
       genres: p.genres?.length ? p.genres.join(',') : null,
-      email: p.email ?? null,
       notify_email: p.notify_email ? 1 : 0,
       spotify_country: p.spotify_country ?? null,
       twin_country: p.twin?.country ?? null,
