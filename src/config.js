@@ -35,6 +35,8 @@ export const config = {
     user: env.SMTP_USER || '',
     pass: env.SMTP_PASS || '',
     from: env.MAIL_FROM || env.SMTP_USER || '',
+    // Where replies go when people answer a noreply@ email (e.g. support@sametune.app). Empty = no Reply-To.
+    replyTo: env.MAIL_REPLY_TO || '',
   },
 };
 

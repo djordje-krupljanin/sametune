@@ -33,7 +33,13 @@ export async function sendRaw(to, subject, text) {
     return true;
   }
   try {
-    await transport.sendMail({ from: config.smtp.from, to, subject, text });
+    await transport.sendMail({
+      from: config.smtp.from,
+      ...(config.smtp.replyTo && { replyTo: config.smtp.replyTo }),
+      to,
+      subject,
+      text,
+    });
     return true;
   } catch (err) {
     console.error('Email failed:', err.message);

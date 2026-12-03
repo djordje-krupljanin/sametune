@@ -120,8 +120,11 @@ links only go to the server log (fine for testing on your own computer, not for 
    SMTP_PORT=587
    SMTP_USER=...
    SMTP_PASS=...
-   MAIL_FROM="SameTune <hello@sametune.app>"
+   MAIL_FROM="SameTune <noreply@sametune.app>"
+   MAIL_REPLY_TO=support@sametune.app
    ```
+   For **Resend**: `SMTP_HOST=smtp.resend.com`, `SMTP_USER=resend`, `SMTP_PASS=` an API key
+   (Resend → API Keys, permission "Sending access").
 4. Run `sametune restart`, then test with `sametune digest`.
 
 ## 7. Check that everything works

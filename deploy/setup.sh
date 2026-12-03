@@ -133,7 +133,8 @@ SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=
 SMTP_PASS=
-MAIL_FROM="SameTune <hello@sametune.app>"
+MAIL_FROM="SameTune <noreply@sametune.app>"
+MAIL_REPLY_TO=support@sametune.app
 
 DATABASE_PATH=$DATA_DIR/sametune.db
 BACKUP_DIR=$DATA_DIR/backups
