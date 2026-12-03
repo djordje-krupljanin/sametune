@@ -130,6 +130,14 @@ db.exec(`
 const linkColumns = new Set(db.prepare('PRAGMA table_info(email_links)').all().map((c) => c.name));
 if (!linkColumns.has('code_hash')) db.exec('ALTER TABLE email_links ADD COLUMN code_hash TEXT');
 if (!linkColumns.has('tries')) db.exec('ALTER TABLE email_links ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
+// Genres of artists, as Spotify gives them (search and artist lookups). Used for "artists in the same genre"
+// in "someone like me". Spotify doesn't always send genres, so this is filled in whenever it does.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS artist_genres (
+    artist_id TEXT PRIMARY KEY,
+    genres    TEXT NOT NULL       -- comma-separated Spotify genre names
+  );
+`);
 // When login emails went out, per address, so nobody can flood someone's inbox (see loginlink.js).
 // Only a hash of the address, kept for a day.
 db.exec(`

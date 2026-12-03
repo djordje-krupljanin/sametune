@@ -1,5 +1,6 @@
 // Minimal Spotify Web API client: OAuth login, profile, top artists, artist search.
 import { config } from './config.js';
+import { saveArtistGenres } from './users.js';
 
 const ACCOUNTS = 'https://accounts.spotify.com';
 const API = 'https://api.spotify.com/v1';
@@ -66,6 +67,7 @@ export async function getTopArtists(token) {
   const seen = new Map();
   for (const range of ['medium_term', 'long_term']) {
     const data = await api(`/me/top/artists?time_range=${range}&limit=50`, token);
+    saveArtistGenres(data.items || []);
     for (const a of data.items || []) if (!seen.has(a.id)) seen.set(a.id, a.name);
     if (seen.size >= 20) break;
   }
@@ -84,6 +86,7 @@ export async function searchArtists(query) {
   const token = await getAppToken();
   const params = new URLSearchParams({ q: query, type: 'artist', limit: '8' });
   const data = await api(`/search?${params}`, token);
+  saveArtistGenres(data.artists?.items || []); // for "artists in the same genre" (see score.js)
   const artists = (data.artists?.items || []).map((a) => ({ id: a.id, name: a.name }));
   rememberArtists(artists);
   return artists;
@@ -178,6 +181,7 @@ export async function artistNames(ids) {
     token ??= await getAppToken();
     try {
       const a = await api(`/artists/${id}`, token);
+      if (a?.id) saveArtistGenres([a]);
       if (a?.id && a.name) { rememberArtists([{ id: a.id, name: a.name }]); out.push({ id: a.id, name: a.name }); }
     } catch (err) {
       if (err.status !== 404 && err.status !== 400) throw err;

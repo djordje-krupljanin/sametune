@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scorePair } from '../src/score.js';
+import { scorePair, mainGenres } from '../src/score.js';
 
 const base = {
   city: 'Copenhagen', city_key: 'copenhagen', country: 'DK', birth_year: 1998,
@@ -14,13 +14,19 @@ test('no shared artist means no match, even if everything else is identical', ()
   assert.deepEqual(scorePair(a, b), { score: 0, reasons: [] });
 });
 
-test('identical profiles with 5+ shared artists score 100', () => {
-  const artists = [['a1', 'Radiohead'], ['a2', 'Björk'], ['a3', 'Robyn'], ['a4', 'MØ'], ['a5', 'SZA']];
-  const { score, reasons } = scorePair(person({}, artists), person({}, artists));
+test('a full musical match in the same city and age scores 100', () => {
+  const shared = [['a1', 'Radiohead'], ['a2', 'Björk'], ['a3', 'Robyn'], ['a4', 'MØ'], ['a5', 'SZA']];
+  const a = person({ genres: 'indie pop,shoegaze,techno,synth pop' }, [...shared, ['x1', 'X1'], ['x2', 'X2'], ['x3', 'X3'], ['x4', 'X4']]);
+  const b = person({ genres: 'indie pop,shoegaze,techno,art pop' }, [...shared, ['y1', 'Y1'], ['y2', 'Y2'], ['y3', 'Y3'], ['y4', 'Y4']]);
+  a.artistGenres = new Map(['x1', 'x2', 'x3', 'x4'].map((id) => [id, ['indie rock']]));
+  b.artistGenres = new Map(['y1', 'y2', 'y3', 'y4'].map((id) => [id, ['alternative rock']]));
+  // Music: 5 shared (40) + same favourite (15) + 4 same-genre artists (12) + 3 shared genres (12) + 1 similar (1) = 80
+  const { score, reasons } = scorePair(a, b);
   assert.equal(score, 100);
   assert.ok(reasons.includes('Same favourite artist: Radiohead'));
+  assert.ok(reasons.includes('4 more artists in the same genres'));
+  assert.ok(reasons.includes('Similar genres: pop'));
   assert.ok(reasons.includes('Both live in Copenhagen'));
-  assert.ok(reasons.includes('Both Leo'));
 });
 
 test('score is symmetric', () => {
@@ -35,8 +41,8 @@ test('partial similarity gives a partial score', () => {
     { city: 'Aarhus', city_key: 'aarhus', birth_year: 2002, zodiac: 'virgo', listen_time: 'morning', since_year: 2016, fav_artist_id: 'z' },
     [['a1', 'Radiohead'], ['z', 'Z']],
   );
-  // 1 shared (4) + a's favourite in b's list (10) + same country (10) + age gap 4 (4) + since 1 year apart (5)
-  assert.equal(scorePair(a, b).score, 33);
+  // 1 shared (8) + a's favourite in b's list (8) + same country (5) + age gap 4 (7)
+  assert.equal(scorePair(a, b).score, 28);
 });
 
 // ---- "The twin I describe" ----
@@ -98,8 +104,8 @@ test('described soulmate is optional: nothing described means no "someone I desc
   const artists = [['a1', 'A'], ['a2', 'B'], ['a3', 'C'], ['a4', 'D'], ['a5', 'E']];
   const me = seeker({}, artists);
   assert.deepEqual(scoreWanted(me, person({}, artists), YEAR), { score: 0, reasons: [] });
-  // ...while "someone like me" still works
-  assert.equal(scorePair(me, person({}, artists)).score, 100);
+  // ...while "someone like me" still works: 5 shared (40) + same favourite (15) + same city (10) + same age (10)
+  assert.equal(scorePair(me, person({}, artists)).score, 75);
 });
 
 // ---- Safety rule: age gaps ----
@@ -107,11 +113,11 @@ import { agesCompatible, maxAgeGap } from '../src/score.js';
 
 test('the younger the person, the smaller the allowed age gap', () => {
   assert.equal(maxAgeGap(16), 2);
-  assert.equal(maxAgeGap(19), 3);
-  assert.equal(maxAgeGap(22), 5);
-  assert.equal(maxAgeGap(27), 8);
-  assert.equal(maxAgeGap(35), 12);
-  assert.equal(maxAgeGap(50), 20);
+  assert.equal(maxAgeGap(19), 4);
+  assert.equal(maxAgeGap(22), 8);
+  assert.equal(maxAgeGap(27), 12);
+  assert.equal(maxAgeGap(35), 18);
+  assert.equal(maxAgeGap(50), 25);
 });
 
 test('minors are only ever matched with minors', () => {
@@ -124,34 +130,35 @@ test('minors are only ever matched with minors', () => {
 
 test('adult age gaps follow the younger person', () => {
   const born = (age) => YEAR - age;
-  assert.ok(agesCompatible(born(19), born(22), YEAR));   // 3 years, younger is 19: ok
-  assert.ok(!agesCompatible(born(19), born(23), YEAR));  // 4 years: too much at 19
-  assert.ok(agesCompatible(born(28), born(36), YEAR));   // 8 years at 28: ok
-  assert.ok(!agesCompatible(born(28), born(37), YEAR));
-  assert.ok(agesCompatible(born(45), born(65), YEAR));   // 20 years at 45: ok
+  assert.ok(agesCompatible(born(19), born(23), YEAR));   // 4 years, younger is 19: ok
+  assert.ok(!agesCompatible(born(19), born(24), YEAR));  // 5 years: too much at 19
+  assert.ok(agesCompatible(born(28), born(40), YEAR));   // 12 years at 28: ok
+  assert.ok(!agesCompatible(born(28), born(41), YEAR));
+  assert.ok(agesCompatible(born(45), born(70), YEAR));   // 25 years at 45: ok
+  assert.ok(!agesCompatible(born(45), born(71), YEAR));
   assert.ok(agesCompatible(born(30), born(30), YEAR));   // same age always ok
 });
 
 // ---- Top genres (optional, "someone like me" only) ----
 
-test('shared top genres add 3 points each, at most 10', () => {
+test('shared top genres add 4 points each, at most 12', () => {
   const a = person({ genres: 'indie pop,art pop,shoegaze' }, [['a1', 'Radiohead'], ['x', 'X']]);
   const b = person(
     { city: 'Aarhus', city_key: 'aarhus', birth_year: 2002, zodiac: 'virgo', listen_time: 'morning', since_year: 2016, fav_artist_id: 'z',
       genres: 'shoegaze,indie pop,techno' },
     [['a1', 'Radiohead'], ['z', 'Z']],
   );
-  // Same pair as "partial similarity" (33) plus 2 shared genres (6)
+  // Same pair as "partial similarity" (28) plus 2 shared genres (8). Art pop and techno aren't similar.
   const { score, reasons } = scorePair(a, b);
-  assert.equal(score, 39);
+  assert.equal(score, 36);
   assert.ok(reasons.includes('2 shared top genres: indie pop, shoegaze'));
-  assert.equal(scorePair(b, a).score, 39);
+  assert.equal(scorePair(b, a).score, 36);
 
   const five = 'pop,rock,techno,jazz,folk';
   const c = person({ genres: five, fav_artist_id: 'q' }, [['a1', 'Radiohead']]);
   const d = person({ genres: five, fav_artist_id: 'r' }, [['a1', 'Radiohead']]);
-  // 1 shared artist (4) + 5 genres capped at 10 + same city 25 + age 10 + listen 10 + since 10 + star sign 5
-  assert.equal(scorePair(c, d).score, 74);
+  // 1 shared artist (8) + 5 genres capped at 12 + same city (10) + same age (10)
+  assert.equal(scorePair(c, d).score, 40);
 });
 
 test('genres alone never make a match, and missing genres cost nothing', () => {
@@ -160,18 +167,48 @@ test('genres alone never make a match, and missing genres cost nothing', () => {
   assert.equal(scorePair(a, b).score, 0);
 
   const artists = [['a1', 'Radiohead'], ['a2', 'Björk'], ['a3', 'Robyn'], ['a4', 'MØ'], ['a5', 'SZA']];
-  assert.equal(scorePair(person({ genres: null }, artists), person({ genres: 'pop' }, artists)).score, 100);
+  assert.equal(scorePair(person({ genres: null }, artists), person({ genres: 'pop' }, artists)).score, 75);
 });
 
-test('optional fields left empty by both people earn nothing', () => {
+test('main genres come from the words in a genre name', () => {
+  assert.deepEqual([...mainGenres('indie pop')].sort(), ['indie', 'pop']);
+  assert.deepEqual([...mainGenres('k-pop')], ['pop']);
+  assert.deepEqual([...mainGenres('deep house')], ['electronic']);
+  assert.deepEqual([...mainGenres('pop rap')].sort(), ['hip hop', 'pop']);
+  assert.equal(mainGenres('vaporwave').size, 0);
+});
+
+test('similar top genres (same main genre) add 1 point each, at most 3', () => {
+  const a = person({ genres: 'indie pop,deep house,trap' }, [['a1', 'Radiohead']]);
+  const b = person({ genres: 'synth pop,techno,drill,jazz', fav_artist_id: 'b9' }, [['a1', 'Radiohead']]);
+  const without = scorePair(person({}, [['a1', 'Radiohead']]), person({ fav_artist_id: 'b9' }, [['a1', 'Radiohead']])).score;
+  const { score, reasons } = scorePair(a, b);
+  assert.equal(score - without, 3);
+  assert.ok(reasons.includes('Similar genres: pop, electronic, hip hop'));
+  assert.equal(scorePair(b, a).score, score);
+});
+
+test('artists in the same main genre add 3 points each, at most 12', () => {
+  const mine = [['a1', 'Radiohead'], ['x1', 'X1'], ['x2', 'X2'], ['x3', 'X3'], ['x4', 'X4'], ['x5', 'X5']];
+  const theirs = [['a1', 'Radiohead'], ['y1', 'Y1'], ['y2', 'Y2'], ['y3', 'Y3'], ['y4', 'Y4'], ['y5', 'Y5']];
+  const a = person({}, mine);
+  const b = person({ fav_artist_id: 'y1' }, theirs);
+  const without = scorePair(a, b).score;
+  a.artistGenres = new Map(mine.slice(1).map(([id]) => [id, ['deep house']]));
+  b.artistGenres = new Map(theirs.slice(1).map(([id]) => [id, ['techno']]));
+  assert.equal(scorePair(a, b).score - without, 12);
+  assert.equal(scorePair(b, a).score, scorePair(a, b).score);
+  // Unknown genres (Spotify didn't send any) simply don't count
+  b.artistGenres = new Map();
+  assert.equal(scorePair(a, b).score, without);
+});
+
+test('when you listen, Spotify since and star sign do not count for "someone like me"', () => {
   const artists = [['a1', 'Radiohead']];
-  const full = scorePair(person({}, artists), person({ fav_artist_id: 'b' }, artists)).score;
-  const empty = scorePair(
-    person({ listen_time: null, since_year: null }, artists),
-    person({ listen_time: null, since_year: null, fav_artist_id: 'b' }, artists),
-  ).score;
-  // Same pair without "listens at night" (10) and "on Spotify since 2015" (10)
-  assert.equal(full - empty, 20);
+  const same = scorePair(person({}, artists), person({ fav_artist_id: 'b' }, artists)).score;
+  const different = scorePair(person({}, artists),
+    person({ fav_artist_id: 'b', listen_time: 'morning', since_year: 2020, zodiac: 'virgo' }, artists)).score;
+  assert.equal(same, different);
 });
 
 test('described soulmate: the top genres asked for count 5 each, at most 10', () => {

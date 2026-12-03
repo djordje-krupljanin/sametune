@@ -62,19 +62,32 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
 
 ### Match score (0–100)
 
+**"Someone like me"** is all about music taste:
+
 | Criterion | Points |
 |---|---|
-| Shared artists (required: no shared artist means no match) | up to 40 (4 per shared artist, max 20, +20 same favourite / +10 favourite in other's top list) |
-| Shared top genres from Spotify Wrapped (optional, "someone like me" only) | +3 each, max 10, counted inside the same 40 |
-| Location: same city / same country (described: compared with the city you asked for) | 25 / 10 |
-| Age gap 0 / ≤2 / ≤5 years | 10 / 7 / 4 |
-| Same usual listening time | 10 |
-| On Spotify since: same year / 1 year apart | 10 / 5 |
-| Same star sign | 5 |
+| Shared artists (required: no shared artist means no match) | 8 each, max 40 |
+| Favourite artist: the same / in the other's list | +15 / +8 |
+| Artists you don't share, but in the same main genre (where Spotify gives the artist's genres) | +3 each, max 12 |
+| Shared top genres | +4 each, max 12 |
+| Similar top genres: not the same, but the same main genre (indie pop ~ synth pop) | +1 each, max 3 |
+| *Music is capped at* | *80* |
+| Location: same city / same country | 10 / 5 |
+| Age gap ≤3 / ≤7 / ≤12 years | 10 / 7 / 4 |
 
-For **"Someone I describe"** the same weights are used, but compared with the described soulmate.
-Everything there is optional; empty fields don't count, so the score is the points earned out of the
-points possible (an age inside your range gets full points, within 2 years of it gets some).
+When you listen, since when you use Spotify and star sign don't count here. Main genres come from the
+words in Spotify's genre names (`mainGenres()` in `src/score.js`): "indie pop" is pop and indie,
+"deep house" is electronic. Artist genres are stored when Spotify sends them (search and artist
+lookups, table `artist_genres`); Spotify doesn't always include them, and then that part just doesn't count.
+
+**"Someone I describe"** keeps its own weights, compared with the described soulmate: artists 40,
+location 25, age 10, listening time 10, on Spotify since 10, star sign 5, top genres you asked for 10.
+Empty fields don't count, so the score is the points earned out of the points possible (an age inside
+your range gets full points, within 2 years of it gets some).
+
+**Age safety rule** (both searches): the younger person decides the allowed gap. Under-18s are only
+matched with under-18s, at most 2 years apart; for adults it's 4 years (18–19), 8 (20–24), 12 (25–29),
+18 (30–39) and 25 (40+).
 
 A pair is shown once any of its scores reaches `MATCH_THRESHOLD` (default 60). Tweak the
 weights in [src/score.js](src/score.js).

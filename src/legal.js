@@ -270,8 +270,9 @@ export function faq() {
     ${q('Why don\'t I have any matches yet?', `<p>A match needs at least one artist you both listen to, and enough in common
       overall. With few people on SameTune, that takes time. We look again every time someone joins, and email you when
       we find someone (if you turned that on). More artists and a few top genres improve your chances.</p>`)}
-    ${q('How is the match score calculated?', `<p>Shared artists and genres count most. Then where you live, age, when you
-      listen, how long you've used Spotify, and star sign. Every match shows the reasons. The exact formula is open
+    ${q('How is the match score calculated?', `<p>"Someone like me" is about music: shared artists, artists and genres in the
+      same style, and your favourite artist count most. Where you live and your age count a little. For the soulmate
+      you describe, everything you filled in counts. Every match shows the reasons. The exact formula is open
       source: ${source()}.</p>`)}
     ${q('Who can see my profile?', `<p>Only people you match with, and only your city, country, age, what you have in common
       and the score. That includes visitors who are trying SameTune before they save a profile. Never your email address. Your Spotify username is only shown if <em>you</em> choose to share it, after you

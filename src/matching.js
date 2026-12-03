@@ -14,12 +14,17 @@ import { safetyId } from './safety.js';
 import { SQL_STILL_SHOWN, expiredUnverified } from './users.js';
 import { db, tx } from './db.js';
 import { config } from './config.js';
-import { scorePair, scoreWanted, agesCompatible } from './score.js';
+import { scorePair, scoreWanted, agesCompatible, MAX_AGE_GAP } from './score.js';
 import { notifyNewMatch } from './notify.js';
 
 const stmt = {
   user: db.prepare('SELECT * FROM users WHERE id = ?'),
-  artists: db.prepare('SELECT artist_id, artist_name FROM user_artists WHERE user_id = ? ORDER BY rank'),
+  artists: db.prepare(`
+    SELECT ua.artist_id, ua.artist_name, ag.genres FROM user_artists ua
+    LEFT JOIN artist_genres ag ON ag.artist_id = ua.artist_id
+    WHERE ua.user_id = ? ORDER BY ua.rank`),
+  // Genres of a list of artists (for a profile that isn't saved yet)
+  genresOf: db.prepare('SELECT artist_id, genres FROM artist_genres WHERE artist_id IN (SELECT value FROM json_each(?))'),
   candidates: db.prepare(`
     SELECT c.id, SUM(c.n) AS overlap
     FROM (
@@ -36,7 +41,7 @@ const stmt = {
     ) c
     JOIN users u ON u.id = c.id
     WHERE u.complete = 1
-      AND ABS(u.birth_year - :birth_year) <= 20
+      AND ABS(u.birth_year - :birth_year) <= ${MAX_AGE_GAP}
       -- people who never verified their Spotify account drop out after 14 days
       AND ${SQL_STILL_SHOWN}
       -- never match people who blocked each other (see safetyId() in safety.js)
@@ -70,7 +75,7 @@ const stmt = {
     ) c
     JOIN users u ON u.id = c.id
     WHERE u.complete = 1
-      AND ABS(u.birth_year - :birth_year) <= 20
+      AND ABS(u.birth_year - :birth_year) <= ${MAX_AGE_GAP}
       AND ${SQL_STILL_SHOWN}
     GROUP BY c.id
     ORDER BY overlap DESC
@@ -80,7 +85,10 @@ const stmt = {
 export function loadProfile(id) {
   const user = stmt.user.get(id);
   if (!user) return null;
-  user.artists = new Map(stmt.artists.all(id).map((r) => [r.artist_id, r.artist_name]));
+  const rows = stmt.artists.all(id);
+  user.artists = new Map(rows.map((r) => [r.artist_id, r.artist_name]));
+  // Genres per artist, where Spotify told us (for "artists in the same genre" in score.js)
+  user.artistGenres = new Map(rows.filter((r) => r.genres).map((r) => [r.artist_id, r.genres.split(',')]));
   return user;
 }
 
@@ -173,10 +181,12 @@ export function previewMatches(p) {
     // Like a saved profile: the artists plus the favourite
     artists: new Map([...p.artists.map((a) => [a.id, a.name]), ...(p.fav ? [[p.fav.id, p.fav.name]] : [])]),
   };
+  const ids = JSON.stringify([...me.artists.keys()]);
+  me.artistGenres = new Map(stmt.genresOf.all(ids).map((r) => [r.artist_id, r.genres.split(',')]));
   const T = config.threshold;
   const found = [];
   for (const { id } of stmt.previewCandidates.all({
-    artists: JSON.stringify([...me.artists.keys()]), twin: me.twin_artist_id,
+    artists: ids, twin: me.twin_artist_id,
     birth_year: me.birth_year, limit: config.candidateLimit,
   })) {
     const other = loadProfile(id);

@@ -37,8 +37,8 @@ for (let i = 0; i < count; i++) {
     since_year: 2012 + Math.floor(rand() * 9),
     email: null,
     notify_email: false,
-    // Two thirds give 1-5 top genres, the rest none (genres are optional)
-    genres: rand() < 0.67 ? [...new Set(Array.from({ length: 1 + Math.floor(rand() * 5) }, () => pick(SEED_GENRES)))] : [],
+    // 1-5 top genres (needed for matching)
+    genres: [...new Set(Array.from({ length: 1 + Math.floor(rand() * 5) }, () => pick(SEED_GENRES)))],
     fav: top[Math.floor(rand() * 3)],
     // Two thirds describe a soulmate (it's optional), the rest leave it empty
     twin: rand() < 0.34 ? {} : {
@@ -49,6 +49,7 @@ for (let i = 0; i < count; i++) {
       listen_time: pick(LISTEN_TIMES)[0],
       since_year: rand() < 0.3 ? 2012 + Math.floor(rand() * 9) : null,
       artist: pick(FAKE_ARTISTS),
+      genres: [pick(SEED_GENRES)],
     },
   });
   ids.push(user.id);

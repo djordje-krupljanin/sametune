@@ -1,33 +1,40 @@
 // Pure scoring functions (0–100). Both searches run for every pair:
 //
-//   scorePair   → "someone like me": compared with my own profile, using where people LIVE NOW
-//   scoreWanted → "someone I describe": compared with the soulmate I described (optional; every
-//                 criterion in it is optional too, and only the ones filled in count)
+//   scorePair   → "someone like me": all about music taste. Compared with my own profile.
+//   scoreWanted → "someone I describe": compared with the soulmate I described (optional; once started,
+//                 city, age, star sign and top genres are needed, the rest is optional "any")
 //
-// Points per criterion (same weights in both searches):
-//   Artists ............... up to 40  (always required: a shared artist, or the artist I asked for)
-//                           "like me" only: shared top genres add 3 each (max 10) to this block, still max 40
-//   Location .............. 25 (same city 25 / same country 10; described: the city I asked for)
-//   Age ................... 10
-//   Listening time ........ 10
-//   On Spotify since ...... 10 same year / 5 one year apart (optional: only if both filled it in)
-//   Star sign ............. 5
-//   Top genres I asked for  10 (described only: 5 per genre they also have)
+// "Someone like me" (out of 100):
+//   Music ................. up to 80
+//     shared artists ...... 8 each, max 40 (at least one shared artist is always needed)
+//     favourite artist .... +15 the same / +8 one has the other's favourite in their list
+//     same-genre artists .. +3 each, max 12: artists you don't share, but in the same main genre
+//     shared top genres ... +4 each, max 12
+//     similar top genres .. +1 each, max 3: not the same, but the same main genre (indie pop ~ synth pop)
+//   Where you live ........ 10 same city / 5 same country
+//   Age ................... 10 within 3 years / 7 within 7 / 4 within 12
+//   (When you listen, since when on Spotify and star sign don't count here.)
+//
+// "Someone I describe" (points earned / points possible, only for what was filled in):
+//   Artists 40, location 25, age 10, listening time 10, on Spotify since 10, star sign 5,
+//   top genres I asked for 10 (5 per genre they also have).
 import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC } from './data.js';
 
 const ZODIAC_NAME = Object.fromEntries(ZODIAC.map(([k, label]) => [k, label.split(' ')[1]]));
 
 // ---------- Safety rule: who may be matched at all, by age ----------
-// The younger person decides how big the age gap may be. Under-18s only ever see under-18s.
+// The younger person decides how big the age gap may be. Under-18s only ever see under-18s, close in age.
+// For adults it's generous: SameTune connects people through music taste.
 export const AGE_GAP_RULES = [
   // [younger person is under this age, max gap in years]
   [18, 2],
-  [20, 3],
-  [25, 5],
-  [30, 8],
-  [40, 12],
-  [Infinity, 20],
+  [20, 4],
+  [25, 8],
+  [30, 12],
+  [40, 18],
+  [Infinity, 25],
 ];
+export const MAX_AGE_GAP = AGE_GAP_RULES.at(-1)[1];
 
 export function maxAgeGap(youngerAge) {
   return AGE_GAP_RULES.find(([under]) => youngerAge < under)[1];
@@ -46,11 +53,74 @@ function sharedArtists(a, b) {
   return [...a.artists.keys()].filter((id) => b.artists.has(id));
 }
 
-// Top genres are stored comma-separated (optional, up to 5)
+// Top genres are stored comma-separated (up to 5)
 const genreList = (user) => (user.genres ? String(user.genres).split(',').filter(Boolean) : []);
 export function sharedGenres(a, b) {
   const theirs = new Set(genreList(b));
   return genreList(a).filter((g) => theirs.has(g));
+}
+
+// ---------- Main genres ----------
+// Spotify has thousands of genre names ("indie pop", "deep house", "k-pop"…). Each belongs to one or more
+// main genres, found by the words in its name. Genres with the same main genre are "similar".
+const MAIN_GENRES = [
+  ['hip hop', ['hip hop', 'rap', 'trap', 'drill', 'grime', 'boom bap']],
+  ['electronic', ['electronic', 'electronica', 'edm', 'house', 'techno', 'trance', 'dubstep', 'drum and bass', 'dnb',
+    'electro', 'ambient', 'idm', 'garage', 'breakbeat', 'downtempo', 'synthwave', 'hardstyle', 'jungle', 'dance']],
+  ['metal', ['metal', 'metalcore', 'deathcore', 'djent', 'grindcore']],
+  ['punk', ['punk', 'hardcore', 'emo', 'screamo']],
+  ['rock', ['rock', 'grunge', 'shoegaze', 'britpop']],
+  ['r&b and soul', ['r&b', 'rnb', 'soul', 'funk', 'disco', 'motown']],
+  ['jazz', ['jazz', 'bebop', 'swing']],
+  ['classical', ['classical', 'orchestra', 'orchestral', 'baroque', 'opera', 'choral', 'chamber']],
+  ['country', ['country', 'americana', 'bluegrass']],
+  ['folk', ['folk', 'singer-songwriter', 'acoustic']],
+  ['latin', ['latin', 'reggaeton', 'salsa', 'bachata', 'cumbia', 'tango', 'samba', 'bossa nova', 'sertanejo', 'urbano', 'corrido']],
+  ['reggae', ['reggae', 'dancehall', 'ska', 'dub']],
+  ['blues', ['blues']],
+  ['pop', ['pop']],
+  ['indie', ['indie']],
+];
+const mainCache = new Map();
+export function mainGenres(genre) {
+  const g = String(genre || '').toLowerCase();
+  if (!mainCache.has(g)) {
+    const words = ` ${g.replace(/-/g, ' ')} `;
+    mainCache.set(g, new Set(MAIN_GENRES
+      .filter(([, keys]) => keys.some((k) => words.includes(` ${k.replace(/-/g, ' ')} `)))
+      .map(([main]) => main)));
+  }
+  return mainCache.get(g);
+}
+const mainOf = (genres) => new Set(genres.flatMap((g) => [...mainGenres(g)]));
+const overlaps = (set, other) => [...set].some((x) => other.has(x));
+
+// Top genres that aren't the same but share a main genre, counted from both sides (the smaller count,
+// so a+b scores like b+a). Returns the count and the main genres they share.
+function similarGenres(a, b) {
+  const ga = genreList(a);
+  const gb = genreList(b);
+  const onlyA = ga.filter((g) => !gb.includes(g));
+  const onlyB = gb.filter((g) => !ga.includes(g));
+  const mainA = mainOf(onlyA);
+  const mainB = mainOf(onlyB);
+  const count = Math.min(onlyA.filter((g) => overlaps(mainGenres(g), mainB)).length,
+    onlyB.filter((g) => overlaps(mainGenres(g), mainA)).length);
+  return { count, mains: [...mainA].filter((m) => mainB.has(m)) };
+}
+
+// Artists the two don't share, but in the same main genre (where Spotify told us the artist's genres),
+// counted from both sides like similarGenres
+function sameGenreArtists(a, b, shared) {
+  const own = (p) => [...p.artists.keys()].filter((id) => !shared.includes(id) && p.artistGenres?.has(id));
+  const mainsOf = (p, id) => mainOf(p.artistGenres.get(id));
+  const ownA = own(a);
+  const ownB = own(b);
+  if (!ownA.length || !ownB.length) return 0;
+  const allA = new Set(ownA.flatMap((id) => [...mainsOf(a, id)]));
+  const allB = new Set(ownB.flatMap((id) => [...mainsOf(b, id)]));
+  return Math.min(ownA.filter((id) => overlaps(mainsOf(a, id), allB)).length,
+    ownB.filter((id) => overlaps(mainsOf(b, id), allA)).length);
 }
 
 function sharedText(shared, artists) {
@@ -59,60 +129,54 @@ function sharedText(shared, artists) {
   return `${shared.length} shared artist${shared.length === 1 ? '' : 's'}: ${names.join(', ')}${more}`;
 }
 
-// "Someone like me": symmetric comparison of two profiles (location = where they live now).
-// a / b: user rows plus `artists`, a Map of artist_id -> name (ordered by preference)
+// "Someone like me": symmetric comparison of two profiles, mostly about music.
+// a / b: user rows plus `artists`, a Map of artist_id -> name (ordered by preference), and optionally
+// `artistGenres`, a Map of artist_id -> [Spotify genres]
 export function scorePair(a, b) {
   const shared = sharedArtists(a, b);
   if (shared.length === 0) return { score: 0, reasons: [] };
 
   const reasons = [sharedText(shared, a.artists)];
-  let artistPts = Math.min(20, shared.length * 4);
+  let music = Math.min(40, shared.length * 8);
   if (a.fav_artist_id && a.fav_artist_id === b.fav_artist_id) {
-    artistPts += 20;
+    music += 15;
     reasons.push(`Same favourite artist: ${a.artists.get(a.fav_artist_id)}`);
   } else if ((a.fav_artist_id && b.artists.has(a.fav_artist_id)) || (b.fav_artist_id && a.artists.has(b.fav_artist_id))) {
-    artistPts += 10;
+    music += 8;
     reasons.push("One of you listens to the other's favourite artist");
   }
-  // Shared top genres (from Spotify Wrapped) help people with only a few artists in common
+  const sameGenre = sameGenreArtists(a, b, shared);
+  if (sameGenre) {
+    music += Math.min(12, sameGenre * 3);
+    reasons.push(`${sameGenre} more artist${sameGenre === 1 ? '' : 's'} in the same genres`);
+  }
   const genres = sharedGenres(a, b);
   if (genres.length) {
-    artistPts += Math.min(10, genres.length * 3);
+    music += Math.min(12, genres.length * 4);
     reasons.push(`${genres.length} shared top genre${genres.length === 1 ? '' : 's'}: ${genres.join(', ')}`);
   }
-  let score = Math.min(40, artistPts);
+  const similar = similarGenres(a, b);
+  if (similar.count) {
+    music += Math.min(3, similar.count);
+    reasons.push(`Similar genres: ${similar.mains.join(', ')}`);
+  }
+  let score = Math.min(80, music);
 
   if (a.country && a.country === b.country) {
     if (a.city_key && a.city_key === b.city_key) {
-      score += 25;
+      score += 10;
       reasons.push(`Both live in ${a.city}`);
     } else {
-      score += 10;
+      score += 5;
       reasons.push(`Both live in ${COUNTRY_NAME[a.country] || a.country}`);
     }
   }
 
   const ageGap = Math.abs(a.birth_year - b.birth_year);
   if (ageGap === 0) { score += 10; reasons.push('Same age'); }
-  else if (ageGap <= 2) { score += 7; reasons.push('Less than 3 years apart in age'); }
-  else if (ageGap <= 5) { score += 4; reasons.push('Less than 6 years apart in age'); }
-
-  if (a.listen_time && a.listen_time === b.listen_time) {
-    score += 10;
-    reasons.push(`Both listen ${LISTEN_PHRASE[a.listen_time]}`);
-  }
-
-  // Optional: only counts when both filled it in
-  if (a.since_year && b.since_year) {
-    const sinceGap = Math.abs(a.since_year - b.since_year);
-    if (sinceGap === 0) { score += 10; reasons.push(`Both on Spotify since ${a.since_year}`); }
-    else if (sinceGap === 1) { score += 5; reasons.push('Joined Spotify within a year of each other'); }
-  }
-
-  if (a.zodiac && a.zodiac === b.zodiac) {
-    score += 5;
-    reasons.push(`Both ${ZODIAC_NAME[a.zodiac]}`);
-  }
+  else if (ageGap <= 3) { score += 10; reasons.push('Less than 4 years apart in age'); }
+  else if (ageGap <= 7) { score += 7; reasons.push('Less than 8 years apart in age'); }
+  else if (ageGap <= 12) { score += 4; reasons.push('Less than 13 years apart in age'); }
 
   return { score: Math.min(100, score), reasons };
 }

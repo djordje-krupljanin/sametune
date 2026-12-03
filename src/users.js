@@ -52,6 +52,17 @@ const stmt = {
     WHERE id = :id`),
 };
 
+// Artist genres from Spotify (see the artist_genres table). An empty list never replaces a known one.
+const genreStmt = {
+  save: db.prepare('INSERT INTO artist_genres (artist_id, genres) VALUES (?, ?) ON CONFLICT (artist_id) DO UPDATE SET genres = excluded.genres'),
+};
+export function saveArtistGenres(artists) {
+  for (const a of artists) {
+    const genres = (a.genres || []).map((g) => String(g).toLowerCase().replace(/,/g, ' ').trim()).filter(Boolean).slice(0, 10);
+    if (a.id && genres.length) genreStmt.save.run(a.id, genres.join(','));
+  }
+}
+
 export const getUser = (id) => stmt.byId.get(id) || null;
 export const getTopArtists = (id) => stmt.topArtists.all(id);
 export const getArtistName = (userId, artistId) => stmt.artistName.get(userId, artistId)?.name || null;
