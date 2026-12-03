@@ -140,12 +140,13 @@ document.querySelectorAll('.my-artists').forEach((box) => {
   artistSearch(box.querySelector('.artist-q'), box.querySelector('.results'), add);
 });
 
-// "Your top genres": search Spotify's genre names and add up to data-max as chips
+// Top genres (yours, and your soulmate's): search Spotify's genre names and add up to data-max as chips
 document.querySelectorAll('.genre-picker').forEach((box) => {
   const chips = box.querySelector('.chips');
   const input = box.querySelector('.genre-q');
   const max = Number(box.dataset.max) || 5;
-  const chosen = () => [...chips.querySelectorAll('input[name=genre]')].map((i) => i.value);
+  const field = box.dataset.name || 'genre';
+  const chosen = () => [...chips.querySelectorAll(`input[name="${field}"]`)].map((i) => i.value);
   const update = () => {
     const full = chosen().length >= max;
     input.disabled = full;
@@ -165,15 +166,18 @@ document.querySelectorAll('.genre-picker').forEach((box) => {
     empty: 'No Spotify genre with that name',
     onPick: (g) => {
       if (chosen().includes(g) || chosen().length >= max) return;
-      chips.append(makeChip('genre', g, g));
+      chips.append(makeChip(field, g, g));
       update();
     },
   });
-  fill.addGenre = (g) => {
-    if (chosen().includes(g) || chosen().length >= max) return;
-    chips.append(makeChip('genre', g, g));
-    update();
-  };
+  // The Wrapped screenshot fills in your own top genre, not your soulmate's
+  if (field === 'genre') {
+    fill.addGenre = (g) => {
+      if (chosen().includes(g) || chosen().length >= max) return;
+      chips.append(makeChip(field, g, g));
+      update();
+    };
+  }
   update();
 });
 
@@ -332,4 +336,9 @@ document.querySelectorAll('[data-wrapped]').forEach((box) => {
     }
     input.value = ''; // the same picture can be picked again
   });
+});
+
+// The * bubbles sit inside labels: tapping one shows its explanation instead of opening the field next to it
+document.addEventListener('click', (event) => {
+  if (event.target.closest('.req')) event.preventDefault();
 });

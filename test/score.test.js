@@ -162,3 +162,26 @@ test('genres alone never make a match, and missing genres cost nothing', () => {
   const artists = [['a1', 'Radiohead'], ['a2', 'Björk'], ['a3', 'Robyn'], ['a4', 'MØ'], ['a5', 'SZA']];
   assert.equal(scorePair(person({ genres: null }, artists), person({ genres: 'pop' }, artists)).score, 100);
 });
+
+test('optional fields left empty by both people earn nothing', () => {
+  const artists = [['a1', 'Radiohead']];
+  const full = scorePair(person({}, artists), person({ fav_artist_id: 'b' }, artists)).score;
+  const empty = scorePair(
+    person({ listen_time: null, since_year: null }, artists),
+    person({ listen_time: null, since_year: null, fav_artist_id: 'b' }, artists),
+  ).score;
+  // Same pair without "listens at night" (10) and "on Spotify since 2015" (10)
+  assert.equal(full - empty, 20);
+});
+
+test('described soulmate: the top genres asked for count 5 each, at most 10', () => {
+  const me = person({ twin_genres: 'shoegaze,techno,jazz' }, [['a1', 'Radiohead']]);
+  const shared = [['a1', 'Radiohead'], ['a2', 'X']];
+  const none = scoreWanted(me, person({ genres: 'pop' }, shared));
+  const one = scoreWanted(me, person({ genres: 'pop,techno' }, shared));
+  const all = scoreWanted(me, person({ genres: 'shoegaze,techno,jazz' }, shared));
+  assert.ok(one.score > none.score && all.score > one.score);
+  assert.ok(one.reasons.includes('Likes techno'));
+  // Artists 4 + 20 (same favourite) of 40, genres 10 of 10
+  assert.equal(all.score, Math.round(((24 + 10) / 50) * 100));
+});

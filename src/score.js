@@ -10,8 +10,9 @@
 //   Location .............. 25 (same city 25 / same country 10; described: the city I asked for)
 //   Age ................... 10
 //   Listening time ........ 10
-//   On Spotify since ...... 10 same year / 5 one year apart
+//   On Spotify since ...... 10 same year / 5 one year apart (optional: only if both filled it in)
 //   Star sign ............. 5
+//   Top genres I asked for  10 (described only: 5 per genre they also have)
 import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC } from './data.js';
 
 const ZODIAC_NAME = Object.fromEntries(ZODIAC.map(([k, label]) => [k, label.split(' ')[1]]));
@@ -101,9 +102,12 @@ export function scorePair(a, b) {
     reasons.push(`Both listen ${LISTEN_PHRASE[a.listen_time]}`);
   }
 
-  const sinceGap = Math.abs(a.since_year - b.since_year);
-  if (sinceGap === 0) { score += 10; reasons.push(`Both on Spotify since ${a.since_year}`); }
-  else if (sinceGap === 1) { score += 5; reasons.push('Joined Spotify within a year of each other'); }
+  // Optional: only counts when both filled it in
+  if (a.since_year && b.since_year) {
+    const sinceGap = Math.abs(a.since_year - b.since_year);
+    if (sinceGap === 0) { score += 10; reasons.push(`Both on Spotify since ${a.since_year}`); }
+    else if (sinceGap === 1) { score += 5; reasons.push('Joined Spotify within a year of each other'); }
+  }
 
   if (a.zodiac && a.zodiac === b.zodiac) {
     score += 5;
@@ -117,7 +121,7 @@ export function scorePair(a, b) {
 // Criteria left on "any" (null) don't count, so the score is points earned / points possible.
 // Did this person describe a soulmate at all? Without any criterion, the described search is off.
 export const describesSoulmate = (me) => Boolean(me.twin_city_key || me.twin_age_min != null || me.twin_age_max != null
-  || me.twin_listen_time || me.twin_since_year != null || me.twin_zodiac || me.twin_artist_id);
+  || me.twin_listen_time || me.twin_since_year != null || me.twin_zodiac || me.twin_artist_id || me.twin_genres);
 
 export function scoreWanted(me, c, year = new Date().getFullYear()) {
   if (!describesSoulmate(me)) return { score: 0, reasons: [] };
@@ -182,9 +186,21 @@ export function scoreWanted(me, c, year = new Date().getFullYear()) {
     }
   }
 
+  // The genres I asked for, among their top genres: 5 points each, at most 10
+  const wantedGenres = genreList({ genres: me.twin_genres });
+  if (wantedGenres.length) {
+    possible += 10;
+    const theirs = new Set(genreList(c));
+    const hits = wantedGenres.filter((g) => theirs.has(g));
+    if (hits.length) {
+      earned += Math.min(10, hits.length * 5);
+      reasons.push(`Likes ${hits.join(', ')}`);
+    }
+  }
+
   if (me.twin_since_year != null) {
     possible += 10;
-    const gap = Math.abs(c.since_year - me.twin_since_year);
+    const gap = c.since_year ? Math.abs(c.since_year - me.twin_since_year) : Infinity;
     if (gap === 0) { earned += 10; reasons.push(`On Spotify since ${c.since_year}`); }
     else if (gap === 1) { earned += 5; reasons.push(`On Spotify since ${c.since_year}: one year off`); }
   }

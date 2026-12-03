@@ -164,13 +164,14 @@ export function previewMatches(p) {
     id: 0,
     city: p.city, city_key: p.city_key, country: p.country, birth_year: p.birth_year,
     zodiac: p.zodiac, listen_time: p.listen_time, since_year: p.since_year,
-    fav_artist_id: p.fav.id, genres: p.genres?.length ? p.genres.join(',') : null,
+    fav_artist_id: p.fav?.id ?? null, genres: p.genres?.length ? p.genres.join(',') : null,
+    twin_genres: p.twin.genres?.length ? p.twin.genres.join(',') : null,
     twin_city: p.twin.city, twin_city_key: p.twin.city_key, twin_country: p.twin.country,
     twin_age_min: p.twin.age_min, twin_age_max: p.twin.age_max, twin_zodiac: p.twin.zodiac,
     twin_listen_time: p.twin.listen_time, twin_since_year: p.twin.since_year,
     twin_artist_id: p.twin.artist?.id ?? null, twin_artist_name: p.twin.artist?.name ?? null,
     // Like a saved profile: the artists plus the favourite
-    artists: new Map([...p.artists.map((a) => [a.id, a.name]), [p.fav.id, p.fav.name]]),
+    artists: new Map([...p.artists.map((a) => [a.id, a.name]), ...(p.fav ? [[p.fav.id, p.fav.name]] : [])]),
   };
   const T = config.threshold;
   const found = [];

@@ -210,11 +210,11 @@ export function message(title, text, link = { href: '/', label: 'Back to start' 
 }
 
 // Top genres: chips plus a search over Spotify's genre names, like the artists (see public/app.js)
-function genrePicker(selected) {
+function genrePicker(selected, name = 'genre') {
   return `
-    <div class="genre-picker" data-max="${MAX_GENRES}">
+    <div class="genre-picker" data-max="${MAX_GENRES}" data-name="${name}">
       <ul class="chips" aria-live="polite">${selected.map((g) => `
-        <li><input type="hidden" name="genre" value="${h(g)}"><span>${h(g)}</span>
+        <li><input type="hidden" name="${name}" value="${h(g)}"><span>${h(g)}</span>
           <button type="button" class="chip-x" aria-label="Remove ${h(g)}">×</button></li>`).join('')}
       </ul>
       <input type="search" class="genre-q" placeholder="Search for a genre, e.g. indie pop…" autocomplete="off" aria-label="Search for a genre to add">
@@ -258,6 +258,12 @@ function artistPicker({ field, topArtists, selected, selectedName, placeholder, 
     </div>`;
 }
 
+// The * after a field that's needed for matching. Hovering over it shows why.
+const NEEDED = 'Needed for matching. Everything else is optional, but the more you fill in, the more accurate your soulmate.';
+const NEEDED_TWIN = 'Needed if you describe a soulmate. The more you fill in, the more accurate the match.';
+// A focusable bubble rather than a plain tooltip, so it also opens with a tap on phones (see style.css, app.js)
+const star = (tip = NEEDED) => ` <span class="req" tabindex="0" role="note" aria-label="${tip}" data-tip="${tip}">*</span>`;
+
 // Genres come as an array from the form, or comma-separated from the database
 const genreValues = (g) => (Array.isArray(g) ? g : String(g || '').split(',').filter(Boolean));
 
@@ -282,41 +288,43 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
     ${errors.length ? `<div class="errors" role="alert"><ul>${errors.map((e) => `<li>${h(e)}</li>`).join('')}</ul></div>` : ''}
     ${wrappedFill()}
     <form method="post" action="${visitor ? '/start' : '/profile'}">
+      <p class="muted small req-note">Fields with ${star()} are needed for matching. Hover over or tap a ${star()} to see why.
+        The more you fill in, the more accurate your soulmate.</p>
       <fieldset class="profile-block">
         <legend>1 · About you</legend>
         <div class="form">
-          <label class="full">Closest big city to where you live now
+          <label class="full">Closest big city to where you live now${star()}
             ${cityField({ name: 'city', value: v.city_label, required: true, placeholder: 'Start typing, e.g. Copenhagen' })}
             <small>Pick from the suggestions.</small>
           </label>
-          <label>Year you were born
+          <label>Year you were born${star()}
             <select name="birth_year" required>${options(birthYears, v.birth_year, 'Choose…')}</select>
             <small>Only your age is shown.</small>
           </label>
-          <label>Star sign
+          <label>Star sign${star()}
             <select name="zodiac" required>${options(ZODIAC, v.zodiac, 'Choose…')}</select>
           </label>
           <label>When do you usually listen?
-            <select name="listen_time" required>${options(LISTEN_TIMES, v.listen_time, 'Choose…')}</select>
+            <select name="listen_time">${options(LISTEN_TIMES, v.listen_time, 'Choose…')}</select>
           </label>
           <label>Using Spotify since
-            <select name="since_year" required>${options(sinceYears, v.since_year, 'Choose…')}</select>
+            <select name="since_year">${options(sinceYears, v.since_year, 'Choose…')}</select>
           </label>
           <div class="full">
-            <span class="label">Artists you listen to most</span>
+            <span class="label">Artists you listen to most${star()}</span>
             <small>At least 3. The more, the better.</small>
             ${myArtists(topArtists)}
           </div>
           <div class="full">
-            <span class="label">Your top genres <span class="muted">(optional, up to ${MAX_GENRES})</span></span>
-            <small>From your Spotify Wrapped.</small>
+            <span class="label">Your top genres${star()}</span>
+            <small>1 to ${MAX_GENRES}, from your Spotify Wrapped.</small>
             ${genrePicker(genreValues(v.genres))}
           </div>
           <div class="full">
             <span class="label">Favourite artist</span>
             ${artistPicker({
               field: 'fav_artist', topArtists, selected: v.fav_artist,
-              selectedName: v.fav_artist_name || favName, placeholder: 'Choose one of your artists…', required: true,
+              selectedName: v.fav_artist_name || favName, placeholder: 'Choose one of your artists…', required: false,
             })}
           </div>
         </div>
@@ -324,12 +332,12 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
 
       <fieldset class="profile-block soulmate" id="soulmate">
         <legend>2 · Your soulmate <span class="muted">(optional)</span></legend>
-        <p class="muted">Who would you love to find? Empty means "any".</p>
+        <p class="muted">Skip it, or fill in at least the ${star(NEEDED_TWIN)} fields. Other empty fields mean "any".</p>
         <div class="form">
-          <label class="full">Closest big city to where they live
-            ${cityField({ name: 'twin_city', value: v.twin_city_label, required: false, placeholder: 'Any city' })}
+          <label class="full">Closest big city to where they live${star(NEEDED_TWIN)}
+            ${cityField({ name: 'twin_city', value: v.twin_city_label, required: false, placeholder: 'Start typing, e.g. Berlin' })}
           </label>
-          <label>Age
+          <label>Age${star(NEEDED_TWIN)}
             <span class="range">
               <select name="twin_age_min" aria-label="Youngest age">${options(ages, v.twin_age_min, 'Any')}</select>
               <span>to</span>
@@ -337,9 +345,13 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
             </span>
             <small>For safety, only similar ages are matched.</small>
           </label>
-          <label>Star sign
-            <select name="twin_zodiac">${options(ZODIAC, v.twin_zodiac, 'Any star sign')}</select>
+          <label>Star sign${star(NEEDED_TWIN)}
+            <select name="twin_zodiac">${options(ZODIAC, v.twin_zodiac, 'Choose…')}</select>
           </label>
+          <div class="full">
+            <span class="label">Their top genres${star(NEEDED_TWIN)}</span>
+            ${genrePicker(genreValues(v.twin_genres), 'twin_genre')}
+          </div>
           <label>Usually listens
             <select name="twin_listen_time">${options(LISTEN_TIMES, v.twin_listen_time, 'Any time')}</select>
           </label>

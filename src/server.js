@@ -346,6 +346,12 @@ const ZODIAC_KEYS = new Set(ZODIAC.map(([k]) => k));
 const LISTEN_KEYS = new Set(LISTEN_TIMES.map(([k]) => k));
 const ARTIST_ID = /^[A-Za-z0-9-]{1,40}$/;
 
+// Spotify genre names from the form, lower case, no duplicates (at most MAX_GENRES are allowed)
+const readGenres = (raw) => [...new Set([].concat(raw || []).map((g) => String(g).toLowerCase()).filter((g) => GENRE_SET.has(g)))];
+
+// Needed for matching (marked with * on the form): city, birth year, star sign, top genres and at least
+// 3 artists. Everything else is optional. The soulmate is optional as a whole, but once someone starts
+// describing one, its city, age, star sign and top genres are needed too.
 function readProfileForm(body, user, artists) {
   const year = new Date().getFullYear();
   const errors = [];
@@ -361,8 +367,9 @@ function readProfileForm(body, user, artists) {
     email: user.email || '', // the account's login address (not changed here)
     notify_email: body.notify_email === 'on',
   };
-  // Optional top genres from Spotify Wrapped: only Spotify's genre names, at most 5
-  values.genres = [...new Set([].concat(body.genre || []).map((g) => String(g).toLowerCase()).filter((g) => GENRE_SET.has(g)))];
+  // Top genres from Spotify Wrapped: only Spotify's genre names, 1 to 5
+  values.genres = readGenres(body.genre);
+  if (!values.genres.length) errors.push('Please add at least one top genre.');
   if (values.genres.length > MAX_GENRES) errors.push(`Please choose at most ${MAX_GENRES} genres.`);
 
   // The closest big city; the country comes with it
@@ -370,22 +377,24 @@ function readProfileForm(body, user, artists) {
   if (!city) errors.push('Please pick the closest big city from the suggestions.');
   else Object.assign(values, { city: city.name, country: city.country, city_label: city.label });
 
-  if (!(values.birth_year >= year - 100 && values.birth_year <= year - config.minAge)) {
+  if (Number.isNaN(values.birth_year)) errors.push('Please choose the year you were born.');
+  else if (!(values.birth_year >= year - 100 && values.birth_year <= year - config.minAge)) {
     errors.push(`You need to be at least ${config.minAge} to use SameTune.`);
   }
   if (!ZODIAC_KEYS.has(values.zodiac)) errors.push('Please choose your star sign.');
-  if (!LISTEN_KEYS.has(values.listen_time)) errors.push('Please choose when you usually listen.');
-  if (!(values.since_year >= SPOTIFY_LAUNCH_YEAR && values.since_year <= year)) errors.push('Please choose since when you use Spotify.');
+  // Optional: when they listen and since when they use Spotify (empty = not given)
+  const listenTime = LISTEN_KEYS.has(values.listen_time) ? values.listen_time : null;
+  const sinceYear = values.since_year >= SPOTIFY_LAUNCH_YEAR && values.since_year <= year ? values.since_year : null;
   values.agree = body.agree === 'on';
   if (!user.terms_accepted_at && !values.agree) {
     errors.push(`Please confirm that you're at least ${config.minAge} and agree to the terms and privacy policy.`);
   }
 
-  // Favourite artist: one of their own artists, or one picked via search
+  // Favourite artist (optional): one of their own artists, or one picked via search
   const fav = readArtist(user, values.fav_artist, values.fav_artist_name, artists);
-  if (!fav) errors.push('Please choose your favourite artist.');
 
-  // "Someone I describe": the soulmate profile. All of it is optional; empty fields mean "any".
+  // "Someone I describe": the soulmate profile. Optional; once started, the * fields are needed.
+  // The other fields may stay empty, which means "any".
   const optInt = (x) => (x === undefined || x === '' ? null : Number.parseInt(x, 10));
   Object.assign(values, {
     twin_city_label: String(body.twin_city || '').trim().slice(0, 120),
@@ -395,9 +404,11 @@ function readProfileForm(body, user, artists) {
     twin_listen_time: String(body.twin_listen_time || ''),
     twin_since_year: optInt(body.twin_since_year),
     twin_artist: String(body.twin_artist || ''),
+    twin_genres: readGenres(body.twin_genre),
   });
+  if (values.twin_genres.length > MAX_GENRES) errors.push(`Your soulmate: please choose at most ${MAX_GENRES} genres.`);
   const twinCity = values.twin_city_label ? findCity(values.twin_city_label) : null;
-  if (values.twin_city_label && !twinCity) errors.push('Your soulmate: pick a city from the suggestions, or leave it empty.');
+  if (values.twin_city_label && !twinCity) errors.push('Your soulmate: please pick a city from the suggestions.');
   if (twinCity) values.twin_city_label = twinCity.label;
   const validAge = (a) => a === null || (a >= config.minAge && a <= 100);
   const twin = {
@@ -411,13 +422,26 @@ function readProfileForm(body, user, artists) {
     since_year: values.twin_since_year >= SPOTIFY_LAUNCH_YEAR && values.twin_since_year <= year ? values.twin_since_year : null,
     // "An artist both of you listen to": one of your own artists
     artist: artists.find((a) => a.id === values.twin_artist) || null,
+    genres: values.twin_genres.slice(0, MAX_GENRES),
   };
   if (twin.age_min !== null && twin.age_max !== null && twin.age_min > twin.age_max) [twin.age_min, twin.age_max] = [twin.age_max, twin.age_min];
+  // Started describing a soulmate? Then the * fields are needed.
+  const started = values.twin_city_label || twin.age_min !== null || twin.age_max !== null || twin.zodiac
+    || twin.listen_time || twin.since_year !== null || twin.artist || twin.genres.length;
+  if (started) {
+    if (!values.twin_city_label) errors.push('Your soulmate: please pick a city.');
+    if (twin.age_min === null && twin.age_max === null) errors.push('Your soulmate: please choose an age.');
+    if (!twin.zodiac) errors.push('Your soulmate: please choose a star sign.');
+    if (!twin.genres.length) errors.push('Your soulmate: please add at least one top genre.');
+  }
 
   return {
     values,
     errors,
-    profile: { ...values, city_key: cityKey(values.city), email: values.email || null, fav, twin, artists },
+    profile: {
+      ...values, listen_time: listenTime, since_year: sinceYear,
+      city_key: cityKey(values.city), email: values.email || null, fav, twin, artists,
+    },
   };
 }
 

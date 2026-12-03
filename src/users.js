@@ -47,7 +47,7 @@ const stmt = {
       notify_email = :notify_email,
       twin_city = :twin_city, twin_city_key = :twin_city_key, twin_country = :twin_country, twin_age_min = :twin_age_min, twin_age_max = :twin_age_max,
       twin_zodiac = :twin_zodiac, twin_listen_time = :twin_listen_time, twin_since_year = :twin_since_year,
-      twin_artist_id = :twin_artist_id, twin_artist_name = :twin_artist_name,
+      twin_artist_id = :twin_artist_id, twin_artist_name = :twin_artist_name, twin_genres = :twin_genres,
       complete = 1, updated_at = CURRENT_TIMESTAMP
     WHERE id = :id`),
 };
@@ -129,7 +129,7 @@ export function saveProfile(id, p) {
       zodiac: p.zodiac,
       listen_time: p.listen_time,
       since_year: p.since_year,
-      fav_artist_id: p.fav.id,
+      fav_artist_id: p.fav?.id ?? null, // optional
       genres: p.genres?.length ? p.genres.join(',') : null,
       notify_email: p.notify_email ? 1 : 0,
       twin_city: p.twin?.city ?? null,
@@ -142,10 +142,11 @@ export function saveProfile(id, p) {
       twin_since_year: p.twin?.since_year ?? null,
       twin_artist_id: p.twin?.artist?.id ?? null,
       twin_artist_name: p.twin?.artist?.name ?? null,
+      twin_genres: p.twin?.genres?.length ? p.twin.genres.join(',') : null,
     });
     stmt.clearFav.run(id);
     // Artists picked in the form (people without "Log in with Spotify" have no top artists from Spotify)
     if (p.artists) setTopArtists(id, p.artists);
-    stmt.addArtist.run(id, p.fav.id, p.fav.name, 0);
+    if (p.fav) stmt.addArtist.run(id, p.fav.id, p.fav.name, 0);
   });
 }

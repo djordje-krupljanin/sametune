@@ -38,13 +38,14 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
    playlists of users who logged in with Spotify.)
 5. **Pick your artists**: the artists you listen to most (at least 3, up to 50), via search.
 6. **Two profiles**:
-   - **About you** (required): the closest big city to where you live (picked from a list of
-     12,000+ cities; the country comes with it), age, star sign, listening time, on Spotify since,
-     favourite artist, and optionally up to 5 top genres from your Spotify Wrapped 2026 (searched
-     among Spotify's ~6,300 genre names).
-   - **Your soulmate** (optional): the person you'd love to find: city, age range, star sign,
-     listening time, on Spotify since, an artist both of you listen to. Anything left empty means
-     "any"; leaving it all empty turns the "someone I describe" search off.
+   - **About you**. Needed (marked * on the form): the closest big city to where you live (picked
+     from a list of 12,000+ cities; the country comes with it), birth year, star sign, 1 to 5 top genres
+     from your Spotify Wrapped (searched among Spotify's ~6,300 genre names) and at least 3 artists.
+     Optional: listening time, on Spotify since, favourite artist. Empty optional fields earn no points.
+   - **Your soulmate** (optional as a whole): the person you'd love to find. Once someone starts it,
+     city, age, star sign and 1 to 5 top genres are needed; listening time, on Spotify since and an
+     artist both of you listen to stay optional ("any"). Leaving it all empty turns the
+     "someone I describe" search off. Each * explains itself on hover or tap.
 7. **Both searches run** for every pair:
    - **Someone like me** compares your profile with theirs.
    - **Someone I describe** compares your soulmate description with their profile.
