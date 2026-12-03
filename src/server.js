@@ -74,9 +74,12 @@ const stmt = {
   myMatches: db.prepare(`
     SELECT * FROM matches
     WHERE (user_a = :me AND a_state <> -1) OR (user_b = :me AND b_state <> -1)`),
+  // New matches for the menu badge; like the matches page, it leaves out people who never verified in time
   unseen: db.prepare(`
-    SELECT COUNT(*) AS n FROM matches
-    WHERE (user_a = :me AND a_seen = 0 AND a_state <> -1) OR (user_b = :me AND b_seen = 0 AND b_state <> -1)`),
+    SELECT COUNT(*) AS n FROM matches m
+    JOIN users u ON u.id = CASE WHEN m.user_a = :me THEN m.user_b ELSE m.user_a END
+    WHERE ((m.user_a = :me AND m.a_seen = 0 AND m.a_state <> -1) OR (m.user_b = :me AND m.b_seen = 0 AND m.b_state <> -1))
+      AND ${users.SQL_STILL_SHOWN}`),
   markSeen: db.prepare(`
     UPDATE matches SET
       a_seen = CASE WHEN user_a = :me THEN 1 ELSE a_seen END,
@@ -122,10 +125,7 @@ function nextStep(user) {
   return '/matches';
 }
 
-// People who never verify their Spotify account stop showing up for others after this many days
-const UNVERIFIED_DAYS = 14;
-const ageInDays = (sqlTime) => (Date.now() - Date.parse(`${String(sqlTime).replace(' ', 'T')}Z`)) / 86_400_000;
-const expiredUnverified = (user) => !user.confirmed && ageInDays(user.created_at) > UNVERIFIED_DAYS;
+const { UNVERIFIED_DAYS, expiredUnverified } = users;
 
 // ---------- Pages ----------
 

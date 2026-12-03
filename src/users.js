@@ -1,5 +1,13 @@
 import { db, tx } from './db.js';
 
+// People who never verify their Spotify account stop showing up for others after this many days.
+// Used on the matches page, in the new-match count and in matching itself.
+export const UNVERIFIED_DAYS = 14;
+// The same rule in SQL, for a users row called "u"
+export const SQL_STILL_SHOWN = `(u.confirmed = 1 OR u.created_at >= datetime('now', '-${UNVERIFIED_DAYS} days'))`;
+const ageInDays = (sqlTime) => (Date.now() - Date.parse(`${String(sqlTime).replace(' ', 'T')}Z`)) / 86_400_000;
+export const expiredUnverified = (user) => !user.confirmed && ageInDays(user.created_at) > UNVERIFIED_DAYS;
+
 const stmt = {
   upsert: db.prepare(`
     INSERT INTO users (spotify_id, display_name, profile_url, image_url, email, spotify_country, spotify_country_verified)

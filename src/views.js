@@ -90,10 +90,10 @@ export function home({ devLogin, user = null }) {
     shown, and there's no chat. Free, non-profit, no ads, no tracking.</p>
   <h2 id="how">How it works</h2>
   <ol class="tracklist">
-    <li><span>A1</span><div><h3>Sign up with your email</h3><p>We email you a link and a code. No password needed.</p></div></li>
-    <li><span>A2</span><div><h3>Add your Wrapped</h3><p>Pick screenshots of your Spotify Wrapped and your Audio Twin. We read your top artists, genre and soulmate from them, right on your phone.</p></div></li>
-    <li><span>B1</span><div><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div></li>
-    <li><span>B2</span><div><h3>Verify and connect</h3><p>Before you say "I'd like to connect", make a playlist with a name we give you. That proves your Spotify account is yours.</p></div></li>
+    <li><span>1</span><div><h3>Sign up with your email</h3><p>We email you a link and a code. No password needed.</p></div></li>
+    <li><span>2</span><div><h3>Add your Wrapped</h3><p>Pick screenshots of your Spotify Wrapped and your Audio Twin. We read your top artists, genre and soulmate from them, right on your phone.</p></div></li>
+    <li><span>3</span><div><h3>Get matched</h3><p>We tell you when someone fits. The more people join, the better everyone's chances.</p></div></li>
+    <li><span>4</span><div><h3>Verify and connect</h3><p>Before you say "I'd like to connect", make a playlist with a name we give you. That proves your Spotify account is yours.</p></div></li>
   </ol>`;
 }
 

@@ -11,6 +11,7 @@
 // Scaling: only users who share an artist (or have / want the right soulmate artist) are
 // compared, via indexed lookups, capped at the N with the most overlap.
 import { safetyId } from './safety.js';
+import { SQL_STILL_SHOWN, expiredUnverified } from './users.js';
 import { db, tx } from './db.js';
 import { config } from './config.js';
 import { scorePair, scoreWanted, agesCompatible } from './score.js';
@@ -37,7 +38,7 @@ const stmt = {
     WHERE u.complete = 1
       AND ABS(u.birth_year - :birth_year) <= 20
       -- people who never verified their Spotify account drop out after 14 days
-      AND (u.confirmed = 1 OR u.created_at >= datetime('now', '-14 days'))
+      AND ${SQL_STILL_SHOWN}
       -- never match people who blocked each other (see safetyId() in safety.js)
       AND NOT EXISTS (
         SELECT 1 FROM blocks b
@@ -67,7 +68,8 @@ export function loadProfile(id) {
 
 export function findMatchesFor(userId, { notify = true } = {}) {
   const me = loadProfile(userId);
-  if (!me || !me.complete) return [];
+  // Someone who never verified in time is hidden from everyone: don't make (or email about) new matches with them
+  if (!me || !me.complete || expiredUnverified(me)) return [];
   const T = config.threshold;
 
   const existing = new Map();
