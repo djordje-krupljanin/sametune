@@ -17,6 +17,7 @@ import { looksLikeEmail, normalEmail, sendAccountLink, useAccountLink } from './
 import { notifyMutual, notifyShared } from './notify.js';
 import { GENRE_SET, LISTEN_TIMES, MAX_GENRES, SPOTIFY_LAUNCH_YEAR, ZODIAC, cityKey, cityLabel, findCity, searchCities, searchGenres } from './data.js';
 import { FAKE_ARTISTS, createFakeUser, searchFakeArtists } from './dev.js';
+import { DEV_SESSION_MS, checkDevCode, devUnlocked, requestDevCode } from './devgate.js';
 
 const app = express();
 app.set('trust proxy', 1); // Caddy runs in front of the app
@@ -113,7 +114,7 @@ function nextStep(user) {
 // ---------- Pages ----------
 
 // The logo leads here: the welcome page for everyone (logged in, with buttons into the app)
-app.get('/', (req, res) => render(req, res, null, views.home({ devLogin: config.devFakeLogin, user: req.user })));
+app.get('/', (req, res) => render(req, res, null, views.home({ devLogin: devUnlocked(req), user: req.user })));
 
 app.get('/privacy', (req, res) => render(req, res, 'Privacy policy', legal.privacy()));
 app.get('/terms', (req, res) => render(req, res, 'Terms of use', legal.terms()));
@@ -619,23 +620,46 @@ app.post('/moderate/ban', requireModerator, strictLimit(), (req, res) => {
 });
 
 // ---------- Dev-only fake login ----------
+// Locked: only DEV_LOGIN_EMAIL can unlock it, with a 6-digit code sent there (see devgate.js).
 
 if (config.devFakeLogin) {
-  console.warn('⚠️  DEV_FAKE_LOGIN is on: anyone can log in as any user at /dev/login. Never use this in production.');
+  console.warn('⚠️  DEV_FAKE_LOGIN is on: /dev/login lets you log in as any user after an emailed code. Never use this in production.');
 
-  app.get('/dev/login', (req, res) => render(req, res, 'Dev login', views.devLogin(stmt.devUsers.all())));
+  // Fake logins keep the unlock, so switching between test users doesn't need a new code
+  const devSession = (req, uid) => ({ uid, devUntil: req.session?.devUntil });
+  const requireDev = (req, res, next) => (devUnlocked(req) ? next() : res.redirect('/dev/login'));
 
-  app.post('/dev/login/:id', (req, res) => {
+  app.get('/dev/login', (req, res) => {
+    if (devUnlocked(req)) return render(req, res, 'Dev login', views.devLogin(stmt.devUsers.all()));
+    render(req, res, 'Dev login', views.devGate({ asked: Boolean(req.session?.devAsked) }));
+  });
+
+  app.post('/dev/code/send', strictLimit(), async (req, res) => {
+    await requestDevCode(req.body.email);
+    req.session.devAsked = true;
+    res.redirect('/dev/login');
+  });
+
+  app.post('/dev/code', strictLimit(), (req, res) => {
+    if (!checkDevCode(req.body.code)) {
+      return render(req, res, 'Dev login', views.devGate({ asked: true, error: 'Wrong or expired code. Ask for a new one if needed.' }), 400);
+    }
+    req.session.devUntil = Date.now() + DEV_SESSION_MS;
+    req.session.devAsked = null;
+    res.redirect('/dev/login');
+  });
+
+  app.post('/dev/login/:id', requireDev, (req, res) => {
     const user = users.getUser(Number(req.params.id));
     if (!user) return res.redirect('/dev/login');
-    req.session = { uid: user.id };
+    req.session = devSession(req, user.id);
     res.redirect(nextStep(user));
   });
 
-  app.post('/dev/new', (req, res) => {
+  app.post('/dev/new', requireDev, (req, res) => {
     const user = createFakeUser(`tester-${crypto.randomBytes(3).toString('hex')}`);
     users.confirmUser(user.id); // fake users skip the email and Spotify steps
-    req.session = { uid: user.id };
+    req.session = devSession(req, user.id);
     res.redirect('/profile');
   });
 }

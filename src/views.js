@@ -470,11 +470,34 @@ export function matches({ list, view, counts, searching = false, reportReasons =
   </div>`;
 }
 
+// The lock in front of the test-user page: email → 6-digit code
+export function devGate({ asked = false, error = null } = {}) {
+  const sendForm = `
+    <form method="post" action="/dev/code/send" class="paste-form">
+      <input type="email" name="email" required maxlength="200" autocomplete="email" aria-label="Email address" placeholder="you@example.com">
+      <button class="btn">Send code</button>
+    </form>`;
+  return `
+  <section class="card narrow">
+    <h1>Dev login</h1>
+    <p class="muted">Only for the person running this server. Enter your address to get a 6-digit code.</p>
+    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+    ${asked ? `
+    <p>If that address may use this page, a code is on its way. It works for 10 minutes.</p>
+    <form method="post" action="/dev/code" class="paste-form">
+      <input name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code"
+        placeholder="123456" aria-label="6-digit code" autofocus>
+      <button class="btn">Unlock</button>
+    </form>
+    <details class="small"><summary>Send a new code</summary>${sendForm}</details>` : sendForm}
+  </section>`;
+}
+
 export function devLogin(users) {
   return `
   <section class="card">
     <h1>Dev mode: log in as a test user</h1>
-    <p class="muted">Only available when DEV_FAKE_LOGIN=1. Run <code>npm run seed</code> to create fake users.</p>
+    <p class="muted">Only available when DEV_FAKE_LOGIN=1, unlocked with your emailed code for 12 hours. Run <code>npm run seed</code> to create fake users.</p>
     <form method="post" action="/dev/new"><button class="btn">Create a brand new test user</button></form>
     <ul class="dev-users">
       ${users.map((u) => `<li><form method="post" action="/dev/login/${u.id}"><button class="link">${u.spotify_id ? `@${h(u.spotify_id)}` : h(u.email || `account ${u.id}`)}</button></form>

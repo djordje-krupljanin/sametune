@@ -26,7 +26,9 @@ export const config = {
   threshold: Number(env.MATCH_THRESHOLD ?? 60),
   candidateLimit: Number(env.CANDIDATE_LIMIT ?? 2000),
   minAge: Number(env.MIN_AGE ?? 16),
-  devFakeLogin: env.DEV_FAKE_LOGIN === '1' && !isProd,
+  // The test-user page needs both: DEV_FAKE_LOGIN=1 and the one address that may unlock it with an emailed code
+  devLoginEmail: String(env.DEV_LOGIN_EMAIL || '').trim().toLowerCase(),
+  devFakeLogin: env.DEV_FAKE_LOGIN === '1' && !isProd && Boolean(String(env.DEV_LOGIN_EMAIL || '').trim()),
   smtp: {
     host: env.SMTP_HOST || '',
     port: Number(env.SMTP_PORT || 587),
@@ -47,6 +49,9 @@ if (isProd && (!config.sessionSecret || config.sessionSecret === 'change-me')) {
 if (isProd) {
   const missing = ['OPERATOR_NAME', 'CONTACT_EMAIL', 'HOSTING_PROVIDER'].filter((k) => !env[k]);
   if (missing.length) console.warn(`⚠️  Fill in ${missing.join(', ')}: the privacy page and terms need them.`);
+}
+if (env.DEV_FAKE_LOGIN === '1' && !isProd && !config.devLoginEmail) {
+  console.warn('⚠️  DEV_FAKE_LOGIN=1 but DEV_LOGIN_EMAIL is empty: the test-user page stays off.');
 }
 if (!config.sessionSecret || config.sessionSecret === 'change-me') {
   config.sessionSecret = 'dev-only-insecure-secret';
