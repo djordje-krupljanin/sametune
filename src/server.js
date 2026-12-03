@@ -353,7 +353,7 @@ const readGenres = (raw) => [...new Set([].concat(raw || []).map((g) => String(g
 // 3 artists. Everything else is optional. The soulmate is optional as a whole, but once someone starts
 // describing one, its city, age and star sign are needed too (their genres are optional: the Audio Twin
 // screenshot has none).
-function readProfileForm(body, user, artists) {
+function readProfileForm(body, user, artists, favName = null) {
   const year = new Date().getFullYear();
   const errors = [];
   if (artists.length < MIN_ARTISTS) errors.push(`Please add at least ${MIN_ARTISTS} artists you listen to a lot.`);
@@ -392,7 +392,7 @@ function readProfileForm(body, user, artists) {
   }
 
   // Favourite artist (optional): one of their own artists, or one picked via search
-  const fav = readArtist(user, values.fav_artist, values.fav_artist_name, artists);
+  const fav = readArtist(user, values.fav_artist, favName, artists);
 
   // "Someone I describe": the soulmate profile. Optional; once started, the * fields are needed.
   // The other fields may stay empty, which means "any".
@@ -442,7 +442,8 @@ function readProfileForm(body, user, artists) {
   };
 }
 
-// An artist is either one of the user's own (name looked up) or one picked via search
+// An artist is either one of the user's own (name looked up) or one picked via search. `name` must come
+// from us (see readFavourite), never from the browser: other people see it in "Same favourite artist: …".
 function readArtist(user, id, name, artists = []) {
   if (!ARTIST_ID.test(id)) return null;
   const picked = artists.find((a) => a.id === id);
@@ -450,6 +451,20 @@ function readArtist(user, id, name, artists = []) {
   const known = users.getArtistName(user.id, id);
   if (known) return { id, name: known };
   return name ? { id, name } : null;
+}
+
+// The favourite artist's name when it was picked via search: asked from Spotify (or the dev test artists)
+async function readFavourite(body, user, artists) {
+  const id = String(body.fav_artist || '');
+  if (!ARTIST_ID.test(id) || artists.some((a) => a.id === id) || users.getArtistName(user.id, id)) return null;
+  return (await lookupArtists([id]))[0]?.name || null;
+}
+
+// Names for artist ids we don't know yet: the fake test artists in dev mode, otherwise Spotify
+async function lookupArtists(ids) {
+  const fake = config.devFakeLogin ? ids.map((id) => FAKE_ARTISTS.find((a) => a.id === id)).filter(Boolean) : [];
+  const real = ids.filter((id) => !fake.some((a) => a.id === id));
+  return [...fake, ...(real.length && config.spotifyConfigured ? await spotify.artistNames(real) : [])];
 }
 
 const MIN_ARTISTS = 3;
@@ -461,10 +476,7 @@ async function readArtistList(body, user) {
   const ids = [...new Set([].concat(body.artist || []).map(String).filter((id) => ARTIST_ID.test(id)))].slice(0, MAX_ARTISTS);
   const mine = new Map(users.getTopArtists(user.id).map((a) => [a.id, a.name]));
   const unknown = ids.filter((id) => !mine.has(id));
-  // Dev mode: the fake test artists are known without asking Spotify
-  const fake = config.devFakeLogin ? unknown.map((id) => FAKE_ARTISTS.find((a) => a.id === id)).filter(Boolean) : [];
-  const real = unknown.filter((id) => !fake.some((a) => a.id === id));
-  const found = [...fake, ...(real.length && config.spotifyConfigured ? await spotify.artistNames(real) : [])];
+  const found = unknown.length ? await lookupArtists(unknown) : [];
   const names = new Map([...mine, ...found.map((a) => [a.id, a.name])]);
   return ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id) }));
 }
@@ -512,13 +524,14 @@ app.get('/start', (req, res) => {
 // The filled-in form: show the possible matches right away, store nothing
 app.post('/start', strictLimit(), async (req, res, next) => {
   if (req.user) return res.redirect('/profile');
-  let artists;
+  let artists, favName;
   try {
     artists = await readArtistList(req.body, VISITOR);
+    favName = await readFavourite(req.body, VISITOR, artists);
   } catch (err) {
     return next(err);
   }
-  const { values, errors, profile } = readProfileForm(req.body, VISITOR, artists);
+  const { values, errors, profile } = readProfileForm(req.body, VISITOR, artists, favName);
   if (errors.length) return startForm(req, res, { values, topArtists: artists, errors }, 400);
   render(req, res, 'Your possible matches', previewPage(profile));
 });
@@ -562,13 +575,14 @@ app.post('/start/save', strictLimit(), (req, res) => {
 });
 
 app.post('/profile', requireUser, strictLimit(), async (req, res, next) => {
-  let artists;
+  let artists, favName;
   try {
     artists = await readArtistList(req.body, req.user);
+    favName = await readFavourite(req.body, req.user, artists);
   } catch (err) {
     return next(err);
   }
-  const { values, errors, profile } = readProfileForm(req.body, req.user, artists);
+  const { values, errors, profile } = readProfileForm(req.body, req.user, artists, favName);
   if (errors.length) {
     return render(req, res, 'Profile', views.profileForm({ user: req.user, topArtists: artists, values, errors }), 400);
   }
