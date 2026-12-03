@@ -1,0 +1,20 @@
+# Litestream: streams every database change to Cloudflare R2 (off-server backup).
+# See DEPLOY.md, step 8. Copy to the server and fill in the three CAPITAL values:
+#   cp /opt/sametune/app/deploy/litestream.yml /etc/litestream.yml
+#   nano /etc/litestream.yml
+#   chown root:sametune /etc/litestream.yml && chmod 640 /etc/litestream.yml
+# Never commit the filled-in file: it contains your R2 secret key.
+dbs:
+  - path: /var/lib/sametune/sametune.db
+    replica:
+      type: s3
+      bucket: sametune-backups
+      path: sametune
+      # Cloudflare dashboard > R2 > Account ID. ".eu." because the bucket uses the EU jurisdiction.
+      endpoint: ACCOUNT_ID.eu.r2.cloudflarestorage.com
+      region: auto
+      # R2 > Manage API tokens > Account API token, "Object Read & Write" on sametune-backups only
+      access-key-id: ACCESS_KEY_ID
+      secret-access-key: SECRET_ACCESS_KEY
+      # Upload at most every 10 s (stays well inside R2's free tier)
+      sync-interval: 10s

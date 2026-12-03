@@ -3,8 +3,8 @@
 A step-by-step guide, from nothing to a live site with HTTPS, backups and email.
 Plan for about an hour the first time. Most of it is waiting for things to be created.
 
-**What it costs:** a small server (about €4–6/month) and a domain name (about €10/year).
-The software, HTTPS certificates and a small email plan are free.
+**What it costs:** a small server (about €6/month) and a domain name (about €10/year).
+The software, HTTPS certificates, a small email plan and off-server backups (Cloudflare R2 free tier) are free.
 
 ---
 
@@ -19,7 +19,9 @@ The software, HTTPS certificates and a small email plan are free.
       ```
       Then create an empty repository on github.com and follow its "push an existing repository" steps.
       The `.gitignore` keeps your `.env`, the database and backups out of it.
-- [ ] **An SSH key** on your computer (to log in to the server safely). Check with `ls ~/.ssh/id_ed25519.pub`.
+- [ ] **How you'll log in to the server.** Either the root password Hetzner emails you (simplest; use a long,
+      random one), or an SSH key (safer). Nothing in the setup turns off password login. For a key, check with
+      `ls ~/.ssh/id_ed25519.pub` (Windows PowerShell: `Test-Path $env:USERPROFILE\.ssh\id_ed25519.pub`).
       If it doesn't exist, create one:
       ```bash
       ssh-keygen -t ed25519
@@ -31,12 +33,15 @@ Any provider with **Ubuntu 24.04** works. Two good options:
 
 | | Cost | |
 |---|---|---|
-| **Hetzner Cloud**, smallest shared server (2 CPU, 4 GB) | ~€4–6/month | Simple, reliable, EU-based. Recommended |
+| **Hetzner Cloud**, smallest shared server (2 CPU, 4 GB) | ~€6/month (CX23; prices rose in June 2026) | Simple, reliable, EU-based. Recommended |
 | **Oracle Cloud Free Tier** (Ampere/ARM server) | €0 | Free forever, but sign-up asks for a card and the setup screens are more complicated |
 
 When creating the server:
 - Image: **Ubuntu 24.04**
-- Add your SSH key: paste the contents of `~/.ssh/id_ed25519.pub`
+- Optional: add your SSH key (paste the contents of `~/.ssh/id_ed25519.pub`). Without one, Hetzner emails you a
+  root password.
+- If you add a Hetzner firewall, allow TCP **22**, **80** and **443**. The setup script also turns on the server's
+  own firewall with the same ports.
 - Write down the server's **IP address**
 
 Optional but worth it on Hetzner: turn on **Backups** for the server (about 20% extra). That gives you
@@ -54,6 +59,9 @@ The domain is **sametune.app** (bought 3 December 2026). In the registrar's DNS 
 `.app` domains only work over HTTPS (browsers enforce it). That's fine: the setup script gets a free HTTPS
 certificate automatically. Just don't expect `http://sametune.app` to work before the server is running.
 
+If the domain's DNS is at **Cloudflare**, set the records' **Proxy status** to **DNS only** (grey cloud), so Caddy
+can get its HTTPS certificate directly. If you turn the proxy on later, set Cloudflare's SSL mode to **Full (strict)**.
+
 Wait until `ping sametune.app` shows your server's IP. This usually takes a few minutes, sometimes up to an hour.
 
 ## 3. Run the setup script
@@ -64,10 +72,10 @@ From your computer, log in to the server:
 ssh root@YOUR_SERVER_IP
 ```
 
-Then on the server (with your own domain and GitHub URL):
+Then on the server:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/YOU/sametune/main/deploy/setup.sh
+curl -fsSLO https://raw.githubusercontent.com/djordje-krupljanin/sametune/main/deploy/setup.sh
 ```
 
 ```bash
@@ -126,6 +134,9 @@ links only go to the server log (fine for testing on your own computer, not for 
    For **Resend**: `SMTP_HOST=smtp.resend.com`, `SMTP_USER=resend`, `SMTP_PASS=` an API key
    (Resend → API Keys, permission "Sending access").
 4. Run `sametune restart`, then test with `sametune digest`.
+5. **Receiving mail** (e.g. `support@sametune.app`, shown as the contact address): if the domain's DNS is at
+   Cloudflare, its free **Email Routing** can forward it to your own inbox. It doesn't conflict with Resend,
+   which uses the `send.` subdomain for its records.
 
 ## 7. Check that everything works
 
@@ -136,7 +147,59 @@ links only go to the server log (fine for testing on your own computer, not for 
 - [ ] `sametune backup` writes a backup
 - [ ] The "Test with fake users" button is **not** on the start page (`DEV_FAKE_LOGIN=0`)
 
-## 8. Before you invite people
+## 8. Off-server backups: Litestream to Cloudflare R2
+
+The nightly backups stay on the server, so they're lost with it. [Litestream](https://litestream.io) streams every
+database change to a Cloudflare R2 bucket within about 10 seconds. R2's free tier (10 GB, 1 million uploads a month,
+no download fees) is plenty; Cloudflare asks for a payment card to turn R2 on.
+
+**In the Cloudflare dashboard:**
+
+1. **R2 Object Storage → Create bucket.** Name `sametune-backups`, location **Specify jurisdiction → European Union**.
+   Leave public access off. Copy your **Account ID** from the R2 overview page.
+2. **R2 → Manage API tokens → Create Account API token.** Name `litestream`, permission **Object Read & Write**,
+   **Apply to specific buckets only** → `sametune-backups`, TTL **Forever**. Copy the **Access Key ID** and
+   **Secret Access Key** (shown once). Client IP filtering can stay empty.
+
+**On the server** (version 0.5.19 was current in December 2026; see the
+[releases](https://github.com/benbjohnson/litestream/releases); on an ARM server use the `linux-arm64.deb`):
+
+```bash
+cd /tmp
+curl -fsSLO https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-x86_64.deb
+dpkg -i litestream-0.5.19-linux-x86_64.deb && rm litestream-0.5.19-linux-x86_64.deb
+cp /opt/sametune/app/deploy/litestream.yml /etc/litestream.yml
+nano /etc/litestream.yml
+```
+
+Replace `ACCOUNT_ID`, `ACCESS_KEY_ID` and `SECRET_ACCESS_KEY` with your own values, save, then:
+
+```bash
+chown root:sametune /etc/litestream.yml
+chmod 640 /etc/litestream.yml
+mkdir -p /etc/systemd/system/litestream.service.d
+cp /opt/sametune/app/deploy/litestream-override.conf /etc/systemd/system/litestream.service.d/override.conf
+systemctl daemon-reload
+systemctl enable --now litestream
+journalctl -u litestream --since "1 min ago" --no-pager
+```
+
+The log should show no `ERROR`, and after a minute the bucket has a `sametune/` folder. (The override makes
+Litestream run as the `sametune` user, so it never creates root-owned files next to the database.)
+
+**Test a restore** (safe, the site keeps running; repeat every month or two):
+
+```bash
+apt-get install -y sqlite3
+litestream restore -o /tmp/restore-test.db /var/lib/sametune/sametune.db
+sqlite3 /tmp/restore-test.db "PRAGMA integrity_check; SELECT COUNT(*) FROM users;"
+sudo -u sametune sqlite3 /var/lib/sametune/sametune.db "SELECT COUNT(*) FROM users;"
+rm /tmp/restore-test.db
+```
+
+The check prints `ok`, and both user counts should match.
+
+## 9. Before you invite people
 
 Go through **[LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** for the full list of risks and open points. The most important:
 
@@ -176,7 +239,9 @@ sametune update
 ### Backups
 
 - Every night a copy of the database goes to `/var/lib/sametune/backups/`; the last 14 days are kept.
-- **Keep copies off the server too.** Turn on the provider's server backups (step 1), and/or copy them to
+- Litestream copies every change to Cloudflare R2 within seconds (step 8). Check it now and then with
+  `systemctl status litestream`.
+- Extra copies: turn on the provider's server backups (step 1), and/or copy the nightly backups to
   your computer now and then:
   ```bash
   scp -r root@YOUR_SERVER_IP:/var/lib/sametune/backups ./sametune-backups
@@ -193,6 +258,22 @@ chown sametune:sametune /var/lib/sametune/sametune.db
 systemctl start sametune
 ```
 
+**Restoring from R2 onto a new server** (when the old one is gone):
+
+1. Do steps 1–6 on the new server (setup creates an empty database).
+2. Install Litestream and its config as in step 8, but run `systemctl enable litestream` **without** `--now`.
+   Starting it before the restore would back up the empty database.
+3. Then:
+   ```bash
+   systemctl stop sametune
+   litestream restore -o /tmp/restored.db /var/lib/sametune/sametune.db
+   rm -f /var/lib/sametune/sametune.db /var/lib/sametune/sametune.db-wal /var/lib/sametune/sametune.db-shm
+   mv /tmp/restored.db /var/lib/sametune/sametune.db
+   chown sametune:sametune /var/lib/sametune/sametune.db
+   systemctl start litestream sametune
+   ```
+4. Point the domain's A/AAAA records at the new server.
+
 ### If something is wrong
 
 | Problem | Try |
@@ -205,3 +286,5 @@ systemctl start sametune
 | With `SPOTIFY_LOGIN=1`: "INVALID_CLIENT: Invalid redirect URI" | The redirect URI in the dashboard must be exactly `https://sametune.app/callback` |
 | With `SPOTIFY_LOGIN=1`: "SameTune is in a closed test" | In development mode they must be added under User Management (max 5) |
 | No emails arrive | `sametune digest` and look for errors. Check the SMTP settings and the domain verification |
+| Litestream log: `tls: handshake failure` with `ACCOUNT_ID` in the address | The placeholder is still in `/etc/litestream.yml`. Put in your Account ID, then `systemctl restart litestream` |
+| Litestream log: `AccessDenied` or `SignatureDoesNotMatch` | Wrong keys or endpoint in `/etc/litestream.yml`, or the token isn't allowed on the bucket. Fix, then `systemctl restart litestream` |

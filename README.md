@@ -119,7 +119,7 @@ npm test
 
 **Follow [DEPLOY.md](DEPLOY.md)** for the step-by-step guide. The `deploy/` folder has a setup script for a
 fresh Ubuntu server: HTTPS, firewall, background service, nightly backups, daily summary emails,
-and a `sametune` command for reports, bans and updates.
+a `sametune` command for reports, bans and updates, and a Litestream config for off-server backups to Cloudflare R2.
 
 ### Overview
 

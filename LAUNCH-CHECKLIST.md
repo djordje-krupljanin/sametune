@@ -135,14 +135,14 @@ Checked on 2 December 2026:
 
 ## 5. Technical
 
-- [ ] 🔴 **Not tested for real yet:** Spotify login with a real account, `setup.sh` on a real server,
-      sending real emails. Test all three with a few friends before going public.
+- [ ] 🔴 **Not tested for real yet:** Spotify login with a real account, sending real emails.
+      Test both with a few friends before going public. (`setup.sh` ran fine on a real server on 3 December 2026.)
 - [ ] 🔴 **`DEV_FAKE_LOGIN` must be `0` online.** Otherwise anyone can log in as anyone. The app refuses
       it in production mode, but double-check the settings file.
 - [ ] 🔴 **Backups off the server.** The nightly backups live on the same server. If the server is lost,
       they're gone too.
-      → Turn on the hosting provider's backups, or copy them elsewhere regularly.
-      → Try restoring a backup once, so you know it works.
+      → Set up Litestream to Cloudflare R2 (DEPLOY.md, step 8).
+      → Try restoring a backup once, so you know it works (the restore test in step 8).
 - [ ] 🟡 **Monitoring.** Nobody notices if the site goes down.
       → Free uptime monitor (e.g. UptimeRobot, Better Stack) on `https://sametune.app/healthz`, alerting you by email.
 - [ ] 🟡 **Security updates for the app's packages.** Ubuntu updates itself, but the app's npm packages don't.
