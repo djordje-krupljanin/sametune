@@ -211,14 +211,3 @@ test('when you listen, Spotify since and star sign do not count for "someone lik
   assert.equal(same, different);
 });
 
-test('described soulmate: the top genres asked for count 5 each, at most 10', () => {
-  const me = person({ twin_genres: 'shoegaze,techno,jazz' }, [['a1', 'Radiohead']]);
-  const shared = [['a1', 'Radiohead'], ['a2', 'X']];
-  const none = scoreWanted(me, person({ genres: 'pop' }, shared));
-  const one = scoreWanted(me, person({ genres: 'pop,techno' }, shared));
-  const all = scoreWanted(me, person({ genres: 'shoegaze,techno,jazz' }, shared));
-  assert.ok(one.score > none.score && all.score > one.score);
-  assert.ok(one.reasons.includes('Likes techno'));
-  // Artists 4 + 20 (same favourite) of 40, genres 10 of 10
-  assert.equal(all.score, Math.round(((24 + 10) / 50) * 100));
-});

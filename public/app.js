@@ -170,7 +170,7 @@ document.querySelectorAll('.genre-picker').forEach((box) => {
       update();
     },
   });
-  // The Wrapped screenshot fills in your own top genre, not your soulmate's
+  // The Wrapped screenshot fills in your top genre
   if (field === 'genre') {
     fill.addGenre = (g) => {
       if (chosen().includes(g) || chosen().length >= max) return;

@@ -43,7 +43,7 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
      from your Spotify Wrapped (searched among Spotify's ~6,300 genre names) and at least 3 artists.
      Optional: listening time, on Spotify since, favourite artist. Empty optional fields earn no points.
    - **Your soulmate** (optional as a whole): the person you'd love to find. Once someone starts it,
-     city, age and star sign are needed; 1 to 5 top genres, listening time, on Spotify since and an
+     city, age and star sign are needed; listening time, on Spotify since and an
      artist both of you listen to stay optional ("any"). Leaving it all empty turns the
      "someone I describe" search off. Each * explains itself on hover or tap.
 7. **Both searches run** for every pair:
@@ -81,7 +81,7 @@ words in Spotify's genre names (`mainGenres()` in `src/score.js`): "indie pop" i
 lookups, table `artist_genres`); Spotify doesn't always include them, and then that part just doesn't count.
 
 **"Someone I describe"** keeps its own weights, compared with the described soulmate: artists 40,
-location 25, age 10, listening time 10, on Spotify since 10, star sign 5, top genres you asked for 10.
+location 25, age 10, listening time 10, on Spotify since 10, star sign 5.
 Empty fields don't count, so the score is the points earned out of the points possible (an age inside
 your range gets full points, within 2 years of it gets some).
 

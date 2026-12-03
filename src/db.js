@@ -63,7 +63,7 @@ const TWIN_COLUMNS = {
   twin_since_year: 'INTEGER',
   twin_artist_id: 'TEXT',
   twin_artist_name: 'TEXT',
-  twin_genres: 'TEXT', // the soulmate's top genres, comma-separated like "genres"
+  twin_genres: 'TEXT', // no longer used (the soulmate's genres were dropped); kept so old databases still open
   terms_accepted_at: 'TEXT', // ticked "I'm old enough and agree to the terms and privacy policy"
   email_verified: 'INTEGER NOT NULL DEFAULT 0', // clicked the confirmation link
   email_token_hash: 'TEXT',      // SHA-256 of the confirmation link token (the token itself is never stored)

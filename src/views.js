@@ -349,11 +349,6 @@ export function profileForm({ user, topArtists, values, errors = [], favName }) 
           <label>Star sign${star(NEEDED_TWIN)}
             <select name="twin_zodiac">${options(ZODIAC, v.twin_zodiac, 'Choose…')}</select>
           </label>
-          <div class="full">
-            <span class="label">Their top genres</span>
-            <small>Optional: your Audio Twin screenshot has no genres.</small>
-            ${genrePicker(genreValues(v.twin_genres), 'twin_genre')}
-          </div>
           <label>Usually listens
             <select name="twin_listen_time">${options(LISTEN_TIMES, v.twin_listen_time, 'Any time')}</select>
           </label>

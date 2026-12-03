@@ -16,8 +16,7 @@
 //   (When you listen, since when on Spotify and star sign don't count here.)
 //
 // "Someone I describe" (points earned / points possible, only for what was filled in):
-//   Artists 40, location 25, age 10, listening time 10, on Spotify since 10, star sign 5,
-//   top genres I asked for 10 (5 per genre they also have).
+//   Artists 40, location 25, age 10, listening time 10, on Spotify since 10, star sign 5.
 import { COUNTRY_NAME, LISTEN_PHRASE, ZODIAC } from './data.js';
 
 const ZODIAC_NAME = Object.fromEntries(ZODIAC.map(([k, label]) => [k, label.split(' ')[1]]));
@@ -185,7 +184,7 @@ export function scorePair(a, b) {
 // Criteria left on "any" (null) don't count, so the score is points earned / points possible.
 // Did this person describe a soulmate at all? Without any criterion, the described search is off.
 export const describesSoulmate = (me) => Boolean(me.twin_city_key || me.twin_age_min != null || me.twin_age_max != null
-  || me.twin_listen_time || me.twin_since_year != null || me.twin_zodiac || me.twin_artist_id || me.twin_genres);
+  || me.twin_listen_time || me.twin_since_year != null || me.twin_zodiac || me.twin_artist_id);
 
 export function scoreWanted(me, c, year = new Date().getFullYear()) {
   if (!describesSoulmate(me)) return { score: 0, reasons: [] };
@@ -247,18 +246,6 @@ export function scoreWanted(me, c, year = new Date().getFullYear()) {
     if (c.listen_time === me.twin_listen_time) {
       earned += 10;
       reasons.push(`Listens ${LISTEN_PHRASE[c.listen_time]}`);
-    }
-  }
-
-  // The genres I asked for, among their top genres: 5 points each, at most 10
-  const wantedGenres = genreList({ genres: me.twin_genres });
-  if (wantedGenres.length) {
-    possible += 10;
-    const theirs = new Set(genreList(c));
-    const hits = wantedGenres.filter((g) => theirs.has(g));
-    if (hits.length) {
-      earned += Math.min(10, hits.length * 5);
-      reasons.push(`Likes ${hits.join(', ')}`);
     }
   }
 

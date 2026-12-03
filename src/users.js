@@ -153,7 +153,7 @@ export function saveProfile(id, p) {
       twin_since_year: p.twin?.since_year ?? null,
       twin_artist_id: p.twin?.artist?.id ?? null,
       twin_artist_name: p.twin?.artist?.name ?? null,
-      twin_genres: p.twin?.genres?.length ? p.twin.genres.join(',') : null,
+      twin_genres: null, // no longer asked: Spotify's Audio Twin has no genres
     });
     stmt.clearFav.run(id);
     // Artists picked in the form (people without "Log in with Spotify" have no top artists from Spotify)

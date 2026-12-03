@@ -173,7 +173,6 @@ export function previewMatches(p) {
     city: p.city, city_key: p.city_key, country: p.country, birth_year: p.birth_year,
     zodiac: p.zodiac, listen_time: p.listen_time, since_year: p.since_year,
     fav_artist_id: p.fav?.id ?? null, genres: p.genres?.length ? p.genres.join(',') : null,
-    twin_genres: p.twin.genres?.length ? p.twin.genres.join(',') : null,
     twin_city: p.twin.city, twin_city_key: p.twin.city_key, twin_country: p.twin.country,
     twin_age_min: p.twin.age_min, twin_age_max: p.twin.age_max, twin_zodiac: p.twin.zodiac,
     twin_listen_time: p.twin.listen_time, twin_since_year: p.twin.since_year,

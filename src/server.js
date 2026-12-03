@@ -405,9 +405,7 @@ function readProfileForm(body, user, artists) {
     twin_listen_time: String(body.twin_listen_time || ''),
     twin_since_year: optInt(body.twin_since_year),
     twin_artist: String(body.twin_artist || ''),
-    twin_genres: readGenres(body.twin_genre),
   });
-  if (values.twin_genres.length > MAX_GENRES) errors.push(`Your soulmate: please choose at most ${MAX_GENRES} genres.`);
   const twinCity = values.twin_city_label ? findCity(values.twin_city_label) : null;
   if (values.twin_city_label && !twinCity) errors.push('Your soulmate: please pick a city from the suggestions.');
   if (twinCity) values.twin_city_label = twinCity.label;
@@ -423,12 +421,11 @@ function readProfileForm(body, user, artists) {
     since_year: values.twin_since_year >= SPOTIFY_LAUNCH_YEAR && values.twin_since_year <= year ? values.twin_since_year : null,
     // "An artist both of you listen to": one of your own artists
     artist: artists.find((a) => a.id === values.twin_artist) || null,
-    genres: values.twin_genres.slice(0, MAX_GENRES),
   };
   if (twin.age_min !== null && twin.age_max !== null && twin.age_min > twin.age_max) [twin.age_min, twin.age_max] = [twin.age_max, twin.age_min];
   // Started describing a soulmate? Then the * fields are needed.
   const started = values.twin_city_label || twin.age_min !== null || twin.age_max !== null || twin.zodiac
-    || twin.listen_time || twin.since_year !== null || twin.artist || twin.genres.length;
+    || twin.listen_time || twin.since_year !== null || twin.artist;
   if (started) {
     if (!values.twin_city_label) errors.push('Your soulmate: please pick a city.');
     if (twin.age_min === null && twin.age_max === null) errors.push('Your soulmate: please choose an age.');
