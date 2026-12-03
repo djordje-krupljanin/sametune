@@ -271,6 +271,10 @@ async function fillOverview({ artists, genre }) {
   if (found.length) parts.push(`Added ${found.length} artist${found.length === 1 ? '' : 's'}: ${found.join(', ')}.`);
   if (genreFound) parts.push(`Top genre: ${genreFound}.`);
   if (missed.length) parts.push(`Couldn't find ${missed.join(', ')}: please search for ${missed.length === 1 ? 'it' : 'them'} below.`);
+  // Top genres are needed for matching, so say so when the screenshot didn't give us one
+  if (!genreFound && !document.querySelector('input[name="genre"]')) {
+    parts.push(genre ? `Couldn't find the genre "${genre}": please add your top genres below.` : 'No top genre on the screenshot: please add your top genres below.');
+  }
   return parts.join(' ');
 }
 
