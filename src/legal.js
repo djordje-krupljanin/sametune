@@ -75,8 +75,8 @@ export function privacy() {
       favourite artist, and the soulmate you describe (optional). Your email address is how you log in, and where match
       emails go if you turn them on.</p>
     <p><strong>Created while you use SameTune</strong>: your matches and their scores, your answers ("I'd like to connect" /
-      "Not interested"), whether you shared your Spotify username with a match, blocks and reports, and when you accepted
-      these terms.</p>
+      "Not interested"), whether you shared your Spotify username with a match, blocks and reports, feedback you send us
+      (with the date and your account, so we can understand it and reply), and when you accepted these terms.</p>
     <p><strong>Technical</strong>: to stop abuse, your IP address is kept in memory for a few minutes to count requests.
       It is never saved. There are no visitor logs and no analytics.</p>
 
@@ -113,7 +113,7 @@ export function privacy() {
 
     <h2>5. How long we keep it</h2>
     <ul>
-      <li>Your profile, artists and matches: until you delete your account. Deleting happens right away.</li>
+      <li>Your profile, artists, matches and feedback: until you delete your account. Deleting happens right away.</li>
       <li>Backups: up to ${config.backupKeepDays} days. Then they're overwritten, so deleted data disappears from them too.</li>
       <li>Login links and codes, and a profile waiting to be saved with them: 30 minutes.</li>
       <li>When we sent login emails to an address, stored only as a scrambled (hashed) form of the address, so nobody
@@ -281,6 +281,8 @@ export function faq() {
       and they aren't told. You won't see each other again. A report also goes to the people running SameTune.</p>`)}
     ${q('How do I stop the emails?', `<p>Untick "Email me when I get a possible match" on <a href="/profile">My profile</a>.
       You'll still see new matches on the site.</p>`)}
+    ${q('How can I give feedback?', `<p>Once you're logged in, use <strong>Feedback</strong> at the bottom of every page. Ideas,
+      bugs, anything: we read everything. Or email ${contact()}.</p>`)}
     ${q('What does SameTune cost?', `<p>Nothing. It's free and non-profit, with no ads and no tracking.</p>`)}
   </article>`;
 }

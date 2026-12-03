@@ -15,6 +15,7 @@
     "digest": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/send-digest.js",
     "backup": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/backup.js",
     "reports": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/reports.js",
+    "feedback": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/feedback.js",
     "ban": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning scripts/ban.js",
     "test": "node --test test/"
   },

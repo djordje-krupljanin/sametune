@@ -5,6 +5,7 @@
 #   sametune logs                        live log (Ctrl+C to stop)
 #   sametune reports                     open reports from users
 #   sametune reports --dismiss <user>    mark reports about <user> as handled
+#   sametune feedback [--since YYYY-MM-DD] [--json]   feedback people sent (Markdown)
 #   sametune ban <user> "reason"         delete an account and block that username
 #   sametune backup                      make a backup right now
 #   sametune digest                      send the summary emails right now
@@ -28,10 +29,11 @@ case "$cmd" in
   status)  systemctl status sametune --no-pager --lines=5; echo; systemctl list-timers 'sametune*' --no-pager ;;
   logs)    journalctl -u sametune -f ;;
   reports) run reports "$@" ;;
+  feedback) run feedback "$@" ;;
   ban)     run ban "$@" ;;
   backup)  run backup ;;
   digest)  run send-digest ;;
   restart) systemctl restart sametune && echo "Restarted." ;;
   update)  bash "$APP_DIR/deploy/update.sh" ;;
-  *)       sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *)       sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

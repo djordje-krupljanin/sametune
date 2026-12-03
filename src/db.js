@@ -130,6 +130,17 @@ db.exec(`
 const linkColumns = new Set(db.prepare('PRAGMA table_info(email_links)').all().map((c) => c.name));
 if (!linkColumns.has('code_hash')) db.exec('ALTER TABLE email_links ADD COLUMN code_hash TEXT');
 if (!linkColumns.has('tries')) db.exec('ALTER TABLE email_links ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
+// Feedback from logged-in people (with a confirmed email). Deleted with the account.
+// Read it on the server with `sametune feedback` (scripts/feedback.js).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS feedback (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP   -- UTC
+  );
+  CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback(user_id, created_at);
+`);
 // Genres of artists, as Spotify gives them (search and artist lookups). Used for "artists in the same genre"
 // in "someone like me". Spotify doesn't always send genres, so this is filled in whenever it does.
 db.exec(`

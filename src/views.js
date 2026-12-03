@@ -54,6 +54,7 @@ export function layout({ title, user, unseen = 0, reports = null, body, flash = 
   <main>${flash ? `<p class="notice flash" role="status">${h(flash)}</p>` : ''}${body}</main>
   <footer>
     <a href="/about">About</a> · <a href="/faq">FAQ</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> ·
+    ${user?.email_verified ? '<a href="/feedback">Feedback</a> ·' : ''}
     ${config.sourceUrl ? `<a href="${h(config.sourceUrl)}" target="_blank" rel="noopener">Open source</a>` : 'Open source'} ·
     Free and non-profit
   </footer>
@@ -591,6 +592,20 @@ export function preview({ list, draft, email = '', error = null }) {
       </article>`;
     }).join('')}
   </div>`;
+}
+
+// Feedback form (logged in with a confirmed email)
+export function feedback({ text = '', error = null } = {}) {
+  return `
+  <section class="card narrow">
+    <h1>Feedback</h1>
+    <p class="muted">Ideas, bugs, anything. We read everything.</p>
+    ${error ? `<div class="errors" role="alert"><p>${h(error)}</p></div>` : ''}
+    <form method="post" action="/feedback" class="feedback-form">
+      <textarea name="text" required maxlength="2000" rows="6" aria-label="Your feedback">${h(text)}</textarea>
+      <button class="btn">Send</button>
+    </form>
+  </section>`;
 }
 
 // The lock in front of the test-user page: email → 6-digit code

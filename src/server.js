@@ -606,6 +606,31 @@ app.get('/verify-email', strictLimit(), (req, res) => {
     'You can now log in with an email link. If you turned on emails, you\'ll also get a short summary when there are new matches.', { href: '/matches', label: 'See my matches' }));
 });
 
+// ---------- Feedback ----------
+// Only for logged-in people with a confirmed email. Stored with the date and the account; read on the
+// server with `sametune feedback`. At most a few a day per person, so nobody can fill the database.
+
+const FEEDBACK_MAX = 2000;
+const FEEDBACK_PER_DAY = 5;
+const feedbackStmt = {
+  add: db.prepare('INSERT INTO feedback (user_id, text) VALUES (?, ?)'),
+  today: db.prepare("SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at > datetime('now', '-1 day')"),
+};
+const requireEmail = (req, res, next) => (req.user?.email_verified ? next() : res.redirect(req.user ? '/profile' : '/login'));
+
+app.get('/feedback', requireEmail, (req, res) => render(req, res, 'Feedback', views.feedback()));
+
+app.post('/feedback', requireEmail, strictLimit(), (req, res) => {
+  const text = String(req.body.text || '').replace(/\r\n/g, '\n').trim().slice(0, FEEDBACK_MAX);
+  if (!text) return render(req, res, 'Feedback', views.feedback({ error: 'Please write something first.' }), 400);
+  if (feedbackStmt.today.get(req.user.id).n >= FEEDBACK_PER_DAY) {
+    return render(req, res, 'Feedback', views.feedback({ text, error: 'That\'s enough for today, thank you! Try again tomorrow.' }), 429);
+  }
+  feedbackStmt.add.run(req.user.id, text);
+  req.session.flash = 'Thanks for your feedback!';
+  res.redirect(nextStep(req.user));
+});
+
 app.post('/account/delete', requireUser, (req, res) => {
   users.deleteUser(req.user.id);
   req.session = null;
