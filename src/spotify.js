@@ -84,7 +84,7 @@ async function getAppToken() {
 
 export async function searchArtists(query) {
   const token = await getAppToken();
-  const params = new URLSearchParams({ q: query, type: 'artist', limit: '8' });
+  const params = new URLSearchParams({ q: query, type: 'artist', limit: '10' });
   const data = await api(`/search?${params}`, token);
   saveArtistGenres(data.artists?.items || []); // for "artists in the same genre" (see score.js)
   const artists = (data.artists?.items || []).map((a) => ({ id: a.id, name: a.name }));

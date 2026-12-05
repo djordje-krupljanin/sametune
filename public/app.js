@@ -214,23 +214,50 @@ const getJson = async (url) => {
   }
 };
 
-// How alike two names are, 0..1 (1 = the same after ignoring case, accents and symbols)
+// How alike two names are, 0..1 (1 = the same after ignoring case, accents and symbols). Letters that
+// text recognition often mixes up ("5" and "S", "0" and "O", "l" and "1"...) count as only a small difference.
+const OCR_MIXUPS = new Set(['0o', '1l', '1i', 'il', '5s', '5b', '6b', '8b', '2z', 'ce', 'oq', 'uv', 'nh', 'rt', 'ao', 'ae', 'eo']);
 function likeness(a, b) {
-  const p = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const p = (s) => s.toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ß/g, 'ss')
+    .replace(/[đð]/g, 'd').replace(/ł/g, 'l').replace(/\$/g, 's')
+    .normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^\p{L}\p{N}]/gu, '');
   const x = p(a);
   const y = p(b);
   if (!x || !y) return 0;
+  const cost = (c1, c2) => (c1 === c2 ? 0 : OCR_MIXUPS.has(c1 < c2 ? c1 + c2 : c2 + c1) ? 0.3 : 1);
   const d = Array.from({ length: y.length + 1 }, (_, j) => j);
   for (let i = 1; i <= x.length; i++) {
     let prev = d[0];
     d[0] = i;
     for (let j = 1; j <= y.length; j++) {
       const keep = d[j];
-      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (x[i - 1] === y[j - 1] ? 0 : 1));
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + cost(x[i - 1], y[j - 1]));
       prev = keep;
     }
   }
   return 1 - d[y.length] / Math.max(x.length, y.length);
+}
+
+// Finds a name read from a screenshot on Spotify. If the first search doesn't give a close match (a letter
+// may have been misread), it also searches for the start of the name and for its first word.
+async function findArtist(name) {
+  const tries = [name];
+  const words = name.split(/\s+/);
+  if (name.length >= 5) tries.push(name.slice(0, -Math.min(2, Math.floor(name.length / 4))));
+  if (words.length > 1 && words[0].length >= 3) tries.push(words[0]);
+  let best = null;
+  const seen = new Set();
+  for (const q of tries) {
+    if (seen.has(q.toLowerCase())) continue;
+    seen.add(q.toLowerCase());
+    const results = await getJson('/api/artists?q=' + encodeURIComponent(q));
+    for (const a of results) {
+      const score = likeness(name, a.name);
+      if (!best || score > best.score) best = { a, score }; // ties: Spotify's order (most popular first)
+    }
+    if (best && best.score >= 0.85) break;
+  }
+  return best && best.score >= 0.6 ? best.a : null;
 }
 
 const setSelect = (name, value) => {
@@ -246,11 +273,10 @@ async function fillOverview({ artists, genre }) {
   const found = [];
   const missed = [];
   for (const name of artists) {
-    const results = await getJson('/api/artists?q=' + encodeURIComponent(name));
-    const best = results.map((a) => ({ a, score: likeness(name, a.name) })).sort((x, y) => y.score - x.score)[0];
-    if (best && best.score >= 0.6) {
-      fill.addArtist?.(best.a);
-      found.push(best.a.name);
+    const artist = await findArtist(name);
+    if (artist) {
+      fill.addArtist?.(artist);
+      found.push(artist.name);
     } else {
       missed.push(name);
     }
@@ -325,13 +351,10 @@ document.querySelectorAll('[data-wrapped]').forEach((box) => {
       const w = await loadReader();
       for (const [i, file] of files.entries()) {
         say(`Reading screenshot ${i + 1} of ${files.length}…`, true);
-        const page = await w.recognize(file);
-        const overview = w.parseOverview(page);
-        const twin = w.parseTwin(page);
-        const twinFields = ['city', 'age', 'zodiac', 'listenTime', 'sinceYear'].filter((k) => twin[k] !== null).length;
-        if (overview.artists.length >= 2) messages.push(await fillOverview(overview));
-        else if (twinFields >= 3) messages.push(await fillTwin(twin));
-        else messages.push(`Couldn't read screenshot ${i + 1}.`);
+        const { kind, overview, twin } = await w.read(file);
+        if (kind === 'overview' && overview.artists.length) messages.push(await fillOverview(overview));
+        else if (kind === 'twin') messages.push(await fillTwin(twin));
+        else messages.push(`Couldn't read screenshot ${i + 1}: please use the original screenshot of your Wrapped summary or Audio Twin.`);
       }
       say(messages.filter(Boolean).join(' ') + ' Please check the form.');
     } catch (err) {

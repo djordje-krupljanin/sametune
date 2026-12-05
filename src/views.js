@@ -402,7 +402,7 @@ function wrappedFill() {
         <span class="btn">Pick screenshots</span>
       </label>
       <p class="wrapped-status" role="status" aria-live="polite"></p>
-      <p class="muted small">Reads English Wrapped. Other languages: just fill in the form yourself. The first time takes a few seconds.</p>
+      <p class="muted small">Use the original screenshots, not cropped. Works with Wrapped in English, German, Spanish, French and other languages written in the Latin alphabet. The first time takes a few seconds.</p>
     </section>`;
 }
 

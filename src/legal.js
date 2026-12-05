@@ -245,8 +245,11 @@ export function faq() {
       add with the search.</p>`)}
     ${q('Are my screenshots uploaded?', `<p>No. They are read in your browser and never leave your device. The first time,
       your device downloads the text reader (about 8 MB) from SameTune itself.</p>`)}
-    ${q('It didn\'t read my screenshot.', `<p>It reads Wrapped in English. Use the original screenshot (not cropped or
-      filtered). Wrapped in another language, or still not working? Just fill in the form yourself.</p>`)}
+    ${q('It didn\'t read my screenshot.', `<p>Use the original screenshot of the Wrapped summary or the Audio Twin (not
+      cropped or filtered). A screenshot of the shared picture or of the story in the Spotify app both work. It works
+      with Wrapped in English, German, Spanish, French and other languages written in the Latin alphabet; names in other
+      alphabets (like Cyrillic) can't be read, so add those artists with the search. Still not working? Just fill in the
+      form yourself.</p>`)}
 
     <h2>Spotify and the playlist</h2>
     ${q('When do I have to verify my Spotify account?', `<p>Before you say "I'd like to connect" to a match. You can fill in

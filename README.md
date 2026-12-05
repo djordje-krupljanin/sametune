@@ -17,8 +17,11 @@ Uses the Spotify Web API. Not affiliated with or endorsed by Spotify.
    summary (top 5 artists, top genre) and their Audio Twin (city, age, star sign, listening time,
    on Spotify since). They are read **in the browser** with tesseract.js (served from our own
    `node_modules`, see `/vendor/...` in `src/server.js`), never uploaded. Found artists are matched
-   through the normal artist search, and the person checks everything before saving. English and
-   German Wrapped work; `public/wrapped.js` has the parsers.
+   through the normal artist search (allowing for misread letters), and the person checks everything
+   before saving. Both cards have a fixed layout, so `public/wrapped.js` finds the card on the picture,
+   cuts out each answer (artist rows, genre, city, age...), removes the grain and reads each piece as
+   one line. That works in any language written in the Latin alphabet; if it finds too little, the whole
+   picture is read as a fallback.
 2. **See your matches right away.** The form is scored against everyone with the normal matching, but
    nothing is stored and nobody is told. The checked profile travels with the page as a draft signed with
    `SESSION_SECRET` (so artist names can't be slipped in), valid for 6 hours.
