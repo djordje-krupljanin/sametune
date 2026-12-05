@@ -212,7 +212,7 @@ export function terms() {
 // Frequently asked questions: the practical "how do I…" answers, in plain words
 export function faq() {
   const q = (question, answer) => `<details class="faq"><summary>${question}</summary><div>${answer}</div></details>`;
-  return `<article class="card legal">
+  return `<article class="card legal faq-page">
     <h1>FAQ</h1>
     <p class="muted">Short answers to common questions. Something missing? Email ${contact()}.</p>
 
