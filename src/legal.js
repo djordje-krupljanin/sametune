@@ -60,25 +60,29 @@ export function privacy() {
       For anything about your data, email ${contact()}.</p>
 
     <h2>2. What we store</h2>
-    <p><strong>From Spotify</strong>, when you connect with a playlist: your Spotify username, display name and profile
-      link. We only read the playlist's name and owner, nothing else from your account.${config.spotifyLogin ? `
-      If you use "Log in with Spotify" instead: also your profile picture and up to 50 of your top artists.
-      The login key Spotify gives us is used once and not stored.` : ''}</p>
-    <p><strong>Wrapped screenshots</strong>: if you pick screenshots to fill in your profile, they are read on your own
-      device and are <strong>never uploaded</strong>. Only what ends up in the form (artist names, genre, city, age and so
-      on) reaches us, like anything you type yourself.</p>
-    <p><strong>Before you save</strong>: you can see your possible matches without an account. What you entered is then
-      only used to calculate them, and isn't stored. When you save your profile with your email, it waits with the
-      login email for up to 30 minutes and is stored once you use the link or code. If you don't, it's deleted.</p>
-    <p><strong>From you</strong>: your email address, your artists, 1 to 5 top genres, the closest big city to
-      where you live (and its country), birth year, star sign, when you usually listen, since when you use Spotify, your
-      favourite artist, and the soulmate you describe (optional). Your email address is how you log in, and where match
-      emails go if you turn them on.</p>
-    <p><strong>Created while you use SameTune</strong>: your matches and their scores, your answers ("I'd like to connect" /
-      "Not interested"), whether you shared your Spotify username with a match, blocks and reports, feedback you send us
-      (with the date and your account, so we can understand it and reply), and when you accepted these terms.</p>
-    <p><strong>Technical</strong>: to stop abuse, your IP address is kept in memory for a few minutes to count requests.
-      It is never saved. There are no visitor logs and no analytics.</p>
+    <p>In the order you meet it:</p>
+    <ul>
+      <li><strong>Wrapped screenshots</strong>: if you pick screenshots to fill in your profile, they are read on your own
+        device and are <strong>never uploaded</strong>. Only what ends up in the form (artist names, genre, city, age and
+        so on) reaches us, like anything you type yourself.</li>
+      <li><strong>Before you save</strong>: you can see your possible matches without an account. What you entered is
+        then only used to calculate them, and isn't stored. When you save your profile with your email, it waits with
+        the login email for up to 30 minutes and is stored once you use the link or code. If you don't, it's deleted.</li>
+      <li><strong>From you</strong>: your email address, your artists, 1 to 5 top genres, the closest big city to
+        where you live (and its country), birth year, star sign, when you usually listen, since when you use Spotify,
+        your favourite artist, and the soulmate you describe (optional). Your email address is how you log in, and where
+        match emails go if you turn them on.</li>
+      <li><strong>From Spotify</strong>, when you verify your account with a playlist: your Spotify username, display name
+        and profile link. We only read the playlist's name and owner, nothing else from your account.${config.spotifyLogin ? `
+        If you use "Log in with Spotify" instead: also your profile picture and up to 50 of your top artists.
+        The login key Spotify gives us is used once and not stored.` : ''}</li>
+      <li><strong>Created while you use SameTune</strong>: your matches and their scores, your answers ("I'd like to
+        connect" / "Not interested"), whether you shared your Spotify username with a match, blocks and reports,
+        feedback you send us (with the date and your account, so we can understand it and reply), and when you accepted
+        these terms.</li>
+      <li><strong>Technical</strong>: to stop abuse, your IP address is kept in memory for a few minutes to count
+        requests. It is never saved. There are no visitor logs and no analytics.</li>
+    </ul>
 
     <h2>3. Why, and on what legal basis</h2>
     <ul>
